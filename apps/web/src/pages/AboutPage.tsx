@@ -23,10 +23,10 @@ export function AboutPage() {
       <section className="about-hero">
         <div className="about-seal" aria-hidden="true">棋</div>
         <div>
-          <div className="eyebrow">关于棋练</div>
-          <h1>一个安静的象棋练习场</h1>
+          <div className="eyebrow">关于南坡象棋</div>
+          <h1>一个安静的象南坡象棋习场</h1>
           <p>
-            棋练把对弈、杀法、残局和开局放在一张棋桌上。人机走子优先使用在线 AI，
+            南坡象棋把对弈、杀法、残局和开局放在一张棋桌上。人机走子优先使用在线 AI，
             连接异常时由本地 AI 接替，
             但没有账号、匹配或排行榜；棋局与训练进度留在本机。
           </p>
@@ -44,7 +44,7 @@ export function AboutPage() {
               网络不可用时改用浏览器内置的小型 AI；训练分支始终使用本地 AI。
             </p>
             <dl className="info-list">
-              <div><dt>棋类</dt><dd>象棋、五子棋、四子棋、斗兽棋、跳棋等</dd></div>
+              <div><dt>棋类</dt><dd>中国象棋、国际象棋</dd></div>
               <div><dt>协议</dt><dd>UCCI / UCI 风格着法</dd></div>
               <div><dt>运行</dt><dd>在线 AI · 本地 AI 备用</dd></div>
             </dl>
@@ -70,7 +70,7 @@ export function AboutPage() {
             <h2>开源与第三方声明</h2>
             <p>
               常规人机走子由在线 AI 计算；训练分支和离线降级使用本地 AI。
-              棋练代码以 <strong>GPL-3.0</strong> 发布；Pikafish 代码同为 GPL-3.0，
+              南坡象棋代码以 <strong>GPL-3.0</strong> 发布；Pikafish 代码同为 GPL-3.0，
               NNUE 权重遵循 Pikafish NNUE-License；ElephantEye 使用 LGPL-2.1。
             </p>
             <div className="license-links">
@@ -107,7 +107,7 @@ export function AboutPage() {
         <h2>从哪里来</h2>
         <div className="source-links">
           <a href="https://github.com/chuccp/chess-train" {...external}>
-            棋练应用源码
+            南坡象棋应用源码
             <ExternalLink size={13} aria-hidden="true" />
           </a>
           <a href="https://github.com/official-pikafish/Pikafish" {...external}>
@@ -136,7 +136,7 @@ export function AboutPage() {
 
       <section className="about-footer">
         <Heart size={16} aria-hidden="true" />
-        <span>棋练 · 给愿意慢慢下棋的人</span>
+        <span>南坡象棋 · 给愿意慢慢下棋的人</span>
         <span className="footer-sep">·</span>
         <span>GPL-3.0</span>
       </section>

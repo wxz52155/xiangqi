@@ -188,11 +188,11 @@ export function MobileAppActions() {
           <p>
             {platform === 'ios'
               ? 'iPhone 和 iPad 需要从 Safari 的分享菜单手动添加。'
-              : '把棋练放到手机桌面，下次打开更方便。'}
+              : '把南坡象棋放到手机桌面，下次打开更方便。'}
           </p>
           {platform === 'ios' ? (
             <ol>
-              <li>使用 Safari 打开棋练，点击底部的“分享”按钮。</li>
+              <li>使用 Safari 打开南坡象棋，点击底部的“分享”按钮。</li>
               <li>在操作列表中向下滑动，选择“添加到主屏幕”。</li>
               <li>确认名称后，点右上角“添加”即可。</li>
             </ol>
@@ -205,10 +205,10 @@ export function MobileAppActions() {
           ) : (
             <ol>
               <li>在 Chrome 或 Edge 地址栏右侧找到安装图标。</li>
-              <li>若没有图标，请打开浏览器菜单，选择“安装棋练”。</li>
+              <li>若没有图标，请打开浏览器菜单，选择“安装南坡象棋”。</li>
             </ol>
           )}
-          <p className="install-help-note">之后可从桌面图标直接打开棋练。</p>
+          <p className="install-help-note">之后可从桌面图标直接打开南坡象棋。</p>
         </div>
       </Dialog>
     </>

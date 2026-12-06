@@ -846,7 +846,6 @@ function NewGameSetup({
                     className={`level-row${level === value ? ' is-selected' : ''}`}
                     onClick={() => settingsStore.setPreferredLevel(value)}
                   >
-                    <span className="level-number">0{value}</span>
                     <span>
                       <strong>{label}</strong>
                       <small>{desc}</small>

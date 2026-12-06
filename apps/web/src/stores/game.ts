@@ -26,8 +26,7 @@ import {
   saveFinishedGame,
 } from '../lib/storage';
 import { normalizePosition } from '../lib/customEndgame';
-import { playCue, vibrate } from '../lib/feedback';
-import { announceXiangqiEnd, announceXiangqiMove, preloadSounds, say, sfx, XIANGQI_VOICES } from '../lib/sounds';
+import { announceXiangqiEnd, announceXiangqiMove, preloadSounds, say, XIANGQI_VOICES } from '../lib/sounds';
 import type {
   FinishedGame,
   GameMode,
@@ -122,15 +121,6 @@ function snapshotWithGame(game: GameSnapshot, patch: Partial<GameSnapshot>): Gam
 
 function persist(game: GameSnapshot): void {
   void saveCurrentGame(game);
-}
-
-function feedback(kind: 'move' | 'capture' | 'check' | 'win' | 'error'): void {
-  const settings = useSettingsStore.getState();
-  if (settings.sound) {
-    if (kind === 'error') sfx('error', 0.5);
-    else playCue(kind);
-  }
-  if (settings.haptics) vibrate(kind === 'error' ? [20, 30, 20] : 10);
 }
 
 function endInfo(end: BoardEnd): { winner: Color | null; reason: string } | null {

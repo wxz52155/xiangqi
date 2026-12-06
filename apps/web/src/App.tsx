@@ -1,15 +1,10 @@
 import { Suspense, lazy, useEffect, type ReactNode } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { HomePage } from './pages/HomePage';
 import { PlayPage } from './pages/PlayPage';
 import { CustomEndgameListPage } from './pages/CustomEndgameListPage';
 import { CustomEndgameEditorPage } from './pages/CustomEndgameEditorPage';
-import { LocalGamesPage } from './pages/LocalGamesPage';
-import { JunglePage } from './pages/JunglePage';
-import { CheckersPage } from './pages/CheckersPage';
-import { GomokuPage } from './pages/GomokuPage';
-import { Connect4Page } from './pages/Connect4Page';
 import { TrainHomePage } from './pages/TrainHomePage';
 import { TacticsListPage } from './pages/TacticsListPage';
 import { TacticsPlayPage } from './pages/TacticsPlayPage';
@@ -83,13 +78,11 @@ export default function App() {
           <Route path="chess/review/:id" element={lazyPage(<ChessReviewPage />)} />
           <Route path="endgames" element={<CustomEndgameListPage />} />
           <Route path="endgames/edit" element={<CustomEndgameEditorPage />} />
-          <Route path="local" element={<LocalGamesPage />} />
           {/* 象棋人人对战已并入人机对战流程 */}
-          <Route path="local/chess" element={<Navigate to="/play?setup=1" replace />} />
-          <Route path="local/gomoku" element={<GomokuPage />} />
-          <Route path="local/jungle" element={<JunglePage />} />
-          <Route path="local/checkers" element={<CheckersPage />} />
-          <Route path="local/connect4" element={<Connect4Page />} />
+
+
+
+
           <Route path="train" element={<TrainHomePage />} />
           <Route path="train/tactics" element={<TacticsListPage />} />
           <Route path="train/tactics/:id" element={<TacticsPlayPage />} />

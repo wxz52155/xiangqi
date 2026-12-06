@@ -39,7 +39,7 @@ export function Dialog({ open, title, children, footer, onClose, className = '' 
           <div className="dialog-heading">
             <span className="dialog-seal" aria-hidden="true">棋</span>
             <div className="dialog-title-group">
-              <span className="dialog-kicker">棋练</span>
+              <span className="dialog-kicker">南坡象棋</span>
               <h2 id={titleId}>{title}</h2>
             </div>
           </div>

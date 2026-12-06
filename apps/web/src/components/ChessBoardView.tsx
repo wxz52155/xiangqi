@@ -16,8 +16,8 @@ interface ChessBoardViewProps {
   flipBlack?: boolean;
 }
 
-const LIGHT = '#f0dcb4';
-const DARK = '#b88a5a';
+const LIGHT = '#f1e1c1';
+const DARK = '#c49a6c';
 
 const flippedPieces: PieceRenderObject = Object.fromEntries(
   Object.entries(defaultPieces).map(([key, render]) => [
@@ -106,7 +106,7 @@ export function ChessBoardView({
           lightSquareStyle: { backgroundColor: LIGHT },
           darkSquareStyle: { backgroundColor: DARK },
           squareStyles,
-          boardStyle: { borderRadius: '10px', overflow: 'hidden', boxShadow: '0 14px 34px rgba(56, 40, 22, 0.22)' },
+          boardStyle: { borderRadius: '10px', overflow: 'hidden', boxShadow: '0 1px 2px rgba(20, 24, 28, 0.08), 0 10px 24px rgba(20, 24, 28, 0.08)' },
           animationDurationInMs: 180,
           allowDrawingArrows: false,
           canDragPiece: ({ piece }) => canMove && piece.pieceType.startsWith(movable ?? '-'),

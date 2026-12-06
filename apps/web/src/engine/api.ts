@@ -7,7 +7,7 @@ const API_BASE = ((import.meta.env.VITE_ENGINE_API_BASE as string | undefined) ?
   'https://home.usercao.com/auto-chess/api/v1'
 ).replace(/\/+$/, '');
 
-export type EngineGame = 'xiangqi' | 'gomoku' | 'connect4' | 'jungle' | 'checkers';
+export type EngineGame = 'xiangqi';
 export type EngineDifficulty = 'easy' | 'normal' | 'hard' | 'master';
 
 export interface ApiCoord {
@@ -176,7 +176,7 @@ class EngineApi {
     if (!move) throw new Error('当前局面没有可用的本地 AI 着法');
     return {
       move: { uci: move },
-      engine: '棋练本地搜索',
+      engine: '南坡象棋本地搜索',
       difficulty: LEVEL_DIFFICULTY[input.level],
     };
   }

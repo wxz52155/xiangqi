@@ -303,8 +303,8 @@ export function SettingsPage() {
 
         <aside className="settings-side">
           <section className="side-card">
-            <span className="eyebrow">关于棋练</span>
-            <h2>一个安静的象棋练习场</h2>
+            <span className="eyebrow">关于南坡象棋</span>
+            <h2>一个安静的象南坡象棋习场</h2>
             <p>不做账号、不做匹配、不做排行榜。棋局和训练进度留在本机。</p>
             <Link to="/about" className="text-link">
               关于与许可
@@ -328,7 +328,7 @@ export function SettingsPage() {
         </aside>
       </div>
 
-      <p className="settings-version">棋练 v0.1 · 在线 AI / 本地 AI · GPL-3.0</p>
+      <p className="settings-version">南坡象棋 v0.1 · 在线 AI / 本地 AI · GPL-3.0</p>
     </div>
   );
 }

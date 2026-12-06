@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, ChevronRight, Clock3, History, Swords, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronRight, Clock3, Swords, Trash2 } from 'lucide-react';
 import { deleteFinishedGame, listFinishedGames } from '../lib/storage';
 import { formatDate, formatDuration } from '../lib/format';
 import { levelLabel, resultLabel } from '../stores/game';
@@ -38,12 +38,12 @@ export function HistoryPage() {
   return (
     <div className="page history-page">
       <div className="page-heading">
-        <div className="eyebrow">
-          <History size={15} aria-hidden="true" />
-          棋谱
+        <h1>棋谱</h1>
+        <p>下完的中国象棋对局保存在这台设备上，可以打开回放，也可以删除。</p>
+        <div className="segmented history-switch">
+          <button type="button" className="is-selected">中国象棋</button>
+          <Link to="/chess/history" role="button">国际象棋</Link>
         </div>
-        <h1>下过的棋，都留在这里</h1>
-        <p>棋谱只保存在本机。可以随时打开回放，也可以删除。</p>
       </div>
 
       <div className="history-summary">
@@ -58,9 +58,9 @@ export function HistoryPage() {
         <div className="empty-state panel">
           <Swords size={34} aria-hidden="true" />
           <h2>还没有下完的棋</h2>
-          <p>完成一局人机对弈后，它会自动出现在这里。</p>
+          <p>下完一盘人机或双人对局，它会自动出现在这里。</p>
           <Link to="/play" className="btn btn-primary">
-            和 AI 下一盘
+            去下一盘
             <ChevronRight size={16} aria-hidden="true" />
           </Link>
         </div>

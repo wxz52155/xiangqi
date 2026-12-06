@@ -35,11 +35,14 @@ export function ChessHistoryPage() {
 
   return (
     <div className="page chess-history">
-      <Link to="/chess" className="back-link">
-        <ArrowLeft size={15} aria-hidden="true" />
-        返回国际象棋
-      </Link>
-      <h1 className="chess-page-title">国际象棋棋谱</h1>
+      <div className="page-heading">
+        <h1>棋谱</h1>
+        <p>下完的国际象棋对局（包括联机对局）保存在这台设备上，可以逐步复盘、复制 PGN。</p>
+        <div className="segmented history-switch">
+          <Link to="/history" role="button">中国象棋</Link>
+          <button type="button" className="is-selected">国际象棋</button>
+        </div>
+      </div>
       {records.length === 0 ? (
         <section className="panel online-card">
           <p className="muted">还没有对局记录。下完一盘棋（包括认输、和棋）会自动保存在这里。</p>

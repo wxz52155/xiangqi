@@ -63,7 +63,7 @@ export function MobileGameLobby({
         <div className="mobile-lobby-topline">
           <span className="eyebrow mobile-lobby-brand">
             <span className="mobile-lobby-seal" aria-hidden="true">棋</span>
-            棋练 · 棋桌
+            南坡象棋 · 棋桌
           </span>
           <span className={`mobile-engine-pill ${engineReady ? 'is-ready' : ''}`} aria-live="polite">
             <i aria-hidden="true" />

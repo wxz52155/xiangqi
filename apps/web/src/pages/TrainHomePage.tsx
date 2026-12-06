@@ -5,7 +5,6 @@ import {
   BookOpen,
   CheckCircle2,
   Crown,
-  GraduationCap,
   Layers,
   ShieldCheck,
   Target,
@@ -91,11 +90,8 @@ export function TrainHomePage() {
   return (
     <div className="page train-page">
       <section className="page-heading">
-        <div className="eyebrow">
-          <GraduationCap size={15} aria-hidden="true" />
-          训练场
-        </div>
-        <p>三种模式，三种看法：找一步杀、拆残棋定式、走开局。</p>
+        <h1>象棋训练</h1>
+        <p className="muted">找一步杀、拆残棋定式、走开局主线。进度保存在这台设备上。</p>
       </section>
 
       <div className="training-grid training-grid-large">
