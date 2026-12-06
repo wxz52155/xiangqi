@@ -177,6 +177,8 @@ fun UpdateDialog(controller: UpdateController, scope: CoroutineScope) {
         Column(
             Modifier
                 .width(560.dp)
+                // 整个弹窗不超过屏幕高度（界面按 960×540 设计）：内容太长时更新内容区缩小滚动，按钮始终可见
+                .heightIn(max = 500.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Brush.verticalGradient(listOf(Palette.InkCard, Palette.InkRaised)))
                 .border(1.dp, Palette.Gold.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
@@ -201,7 +203,8 @@ fun UpdateDialog(controller: UpdateController, scope: CoroutineScope) {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 220.dp)
+                    .weight(1f, fill = false)
+                    .heightIn(max = 200.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Palette.Night.copy(alpha = 0.55f))
                     .verticalScroll(rememberScrollState())

@@ -210,9 +210,13 @@ jobs:
         if: github.event_name == 'push' || inputs.publish
         run: |
           PREV="${{ steps.base.outputs.prev }}"
-          if [ -n "$PREV" ]; then
+          # App 弹窗里的“更新内容”要短（旧版弹窗太长会把按钮挤出屏幕）：
+          # 本次改过 android/UPDATE_NOTES.txt 就用它，否则取最近 3 条提交标题；最多 4 行
+          if [ -n "$PREV" ] && ! git diff --quiet "$PREV" HEAD -- android/UPDATE_NOTES.txt 2>/dev/null; then
+            grep -v '^\s*$' android/UPDATE_NOTES.txt | head -n 4 | sed 's/^/• /' > changes.txt
+          elif [ -n "$PREV" ]; then
             git log "$PREV"..HEAD --no-merges --pretty=format:'%s' | grep -v '\[skip ci\]' | grep -v '^merge' \
-              | sed -E 's/^[a-z]+(\([^)]*\))?!?: *//' | head -n 30 | sed 's/^/• /' > changes.txt || true
+              | sed -E 's/^[a-z]+(\([^)]*\))?!?: *//' | head -n 3 | sed 's/^/• /' > changes.txt || true
           fi
           [ -s changes.txt ] || echo "• 常规改进与问题修复" > changes.txt
           APK="${{ steps.apk.outputs.path }}"

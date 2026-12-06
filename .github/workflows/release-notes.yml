@@ -1,0 +1,35 @@
+name: Edit update notes
+
+# 手动运行：改写某个已发布版本 update.json 里的“更新内容”（App 更新弹窗显示的文字），不重新打包。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '版本标签，例如 v2.0.12'
+        required: true
+      notes:
+        description: '更新内容，用 | 分隔多行（每行自动加 •）'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rewrite update.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p update.json -O update.json
+          node -e '
+            const fs = require("fs");
+            const d = JSON.parse(fs.readFileSync("update.json", "utf8"));
+            d.notes = process.env.NOTES.split("|").map(s => s.trim()).filter(Boolean).map(s => "• " + s).join("\n");
+            fs.writeFileSync("update.json", JSON.stringify(d, null, 2));
+          '
+          cat update.json
+          gh release upload "$TAG" update.json -R "$GITHUB_REPOSITORY" --clobber
