@@ -105,9 +105,9 @@ fun ChessHomeScreen(nav: NavHostController) {
                     Text("对手", style = Type.Label)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        ChoiceCard("人机对弈", "四档引擎", "机", mode == "ai", Modifier.focusRequester(first), width = 150.dp) { mode = "ai" }
-                        ChoiceCard("双人同屏", "轮流走子", "双", mode == "human", width = 150.dp) { mode = "human" }
-                        ChoiceCard("面对面", "平板对坐", "对", mode == "face", width = 150.dp, sealColor = Palette.Jade) { mode = "face" }
+                        ChoiceCard("人机对弈", "四档引擎", "机", mode == "ai", Modifier.focusRequester(first), width = 162.dp) { mode = "ai" }
+                        ChoiceCard("双人同屏", "轮流走子", "双", mode == "human", width = 162.dp) { mode = "human" }
+                        ChoiceCard("面对面", "平板对坐", "对", mode == "face", width = 162.dp, sealColor = Palette.Jade) { mode = "face" }
                     }
                     Spacer(Modifier.height(18.dp))
                     Text("执子", style = Type.Label)
