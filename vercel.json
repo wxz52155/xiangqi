@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npx -y pnpm@11.25.0 install --frozen-lockfile",
+  "installCommand": "npx -y pnpm@11.25.0 install --frozen-lockfile --registry=https://registry.npmjs.org/",
   "buildCommand": "VITE_SITE_URL=https://nanpo-xiangqi.vercel.app/ npx -y pnpm@11.25.0 build",
   "outputDirectory": "apps/web/dist",
   "framework": null,
