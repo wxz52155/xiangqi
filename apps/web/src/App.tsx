@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { HomePage } from './pages/HomePage';
@@ -22,6 +22,9 @@ import { AboutPage } from './pages/AboutPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { useEngineStore } from './stores/engine';
 import { useGameStore } from './stores/game';
+
+// 联机页带着 WebRTC/MQTT 信令库，按需加载，不拖慢其它页面
+const OnlinePage = lazy(() => import('./pages/OnlinePage').then((m) => ({ default: m.OnlinePage })));
 
 function ScrollToTop() {
   const location = useLocation();
@@ -59,6 +62,14 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<HomePage />} />
           <Route path="play" element={<PlayPage />} />
+          <Route
+            path="online"
+            element={(
+              <Suspense fallback={<div className="page muted">正在加载联机模块…</div>}>
+                <OnlinePage />
+              </Suspense>
+            )}
+          />
           <Route path="endgames" element={<CustomEndgameListPage />} />
           <Route path="endgames/edit" element={<CustomEndgameEditorPage />} />
           <Route path="local" element={<LocalGamesPage />} />

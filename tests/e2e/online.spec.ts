@@ -1,0 +1,105 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * 两个独立的浏览器上下文通过联机码真实连接（公共 MQTT 信令 + WebRTC 直连），
+ * 验证走子同步、悔棋、断线重连、认输和再来一局。
+ * 需要外网，默认只在 CI 或设置了 ONLINE_E2E=1 时运行。
+ */
+test.skip(!process.env.CI && !process.env.ONLINE_E2E, '联机测试需要外网');
+
+test.use({
+  launchOptions: {
+    // 同一台机器上的两个页面互连时，关闭 mDNS 地址隐藏，直接用本机地址
+    args: ['--disable-features=WebRtcHideLocalIpsWithMdns'],
+  },
+});
+
+test.setTimeout(180_000);
+
+const sq = (ucci: string) => {
+  const file = ucci.charCodeAt(0) - 97;
+  const rank = Number(ucci[1]);
+  return rank * 9 + file;
+};
+
+async function move(page: Page, ucci: string) {
+  await page.locator(`.board-hit[data-square="${sq(ucci.slice(0, 2))}"]`).click();
+  await page.locator(`.board-hit[data-square="${sq(ucci.slice(2, 4))}"]`).click();
+}
+
+async function waitConnected(page: Page) {
+  await expect(page.getByTestId('online-status')).toHaveAttribute('data-status', 'connected', { timeout: 90_000 });
+}
+
+test('two browsers play an online game with a room code', async ({ browser }) => {
+  const hostContext = await browser.newContext();
+  const guestContext = await browser.newContext();
+  const host = await hostContext.newPage();
+  const guest = await guestContext.newPage();
+  for (const [name, page] of [['host', host], ['guest', guest]] as const) {
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' || msg.type() === 'warning') console.log(`[${name}] ${msg.type()}: ${msg.text()}`);
+    });
+  }
+
+  await host.goto('/online');
+  await host.getByRole('button', { name: /红方/ }).click();
+  await host.getByTestId('online-create').click();
+  const code = (await host.getByTestId('online-code').textContent())?.trim() ?? '';
+  expect(code).toMatch(/^\d{6}$/);
+
+  // 访客用邀请链接直接进房
+  await guest.goto(`/online?code=${code}`);
+  await expect(guest.getByTestId('online-code')).toHaveText(code);
+
+  await waitConnected(host);
+  await waitConnected(guest);
+  await expect(host.getByTestId('online-room')).toHaveAttribute('data-color', 'r');
+  await expect(guest.getByTestId('online-room')).toHaveAttribute('data-color', 'b');
+  await expect(host.getByTestId('online-turn')).toContainText('轮到你走');
+  await expect(guest.getByTestId('online-turn')).toContainText('等待对方走棋');
+  await host.screenshot({ path: 'test-results/online-host-connected.png' });
+
+  // 红方走炮二平五，黑方马8进7
+  await move(host, 'h2e2');
+  await expect(guest.getByTestId('online-moves')).toContainText('炮二平五');
+  await expect(guest.getByTestId('online-turn')).toContainText('轮到你走');
+  await move(guest, 'h9g7');
+  await expect(host.getByTestId('online-moves')).toContainText('马8进7');
+
+  // 红方请求悔棋，黑方同意：撤回两步
+  await host.getByTestId('online-undo').click();
+  await guest.getByTestId('online-accept').click();
+  await expect(host.getByTestId('online-moves')).toContainText('还没有落子');
+  await expect(guest.getByTestId('online-moves')).toContainText('还没有落子');
+
+  // 走一步后访客刷新页面，重连后棋局自动同步
+  await move(host, 'b2e2');
+  await expect(guest.getByTestId('online-moves')).toContainText('炮八平五');
+  await guest.reload();
+  await waitConnected(guest);
+  await waitConnected(host);
+  await expect(guest.getByTestId('online-moves')).toContainText('炮八平五');
+  await move(guest, 'b9c7');
+  await expect(host.getByTestId('online-moves')).toContainText('马2进3');
+  await guest.screenshot({ path: 'test-results/online-guest-after-reconnect.png' });
+
+  // 黑方认输
+  await guest.getByTestId('online-resign').click();
+  await guest.getByTestId('online-resign-confirm').click();
+  await expect(host.getByTestId('online-turn')).toContainText('对方认输，你赢了');
+  await expect(guest.getByTestId('online-turn')).toContainText('你认输了');
+
+  // 再来一局，交换红黑
+  await host.getByTestId('online-rematch').click();
+  await guest.getByTestId('online-accept').click();
+  await expect(host.getByTestId('online-room')).toHaveAttribute('data-color', 'b');
+  await expect(guest.getByTestId('online-room')).toHaveAttribute('data-color', 'r');
+  await expect(guest.getByTestId('online-turn')).toContainText('轮到你走');
+  await move(guest, 'h2e2');
+  await expect(host.getByTestId('online-moves')).toContainText('炮二平五');
+  await host.screenshot({ path: 'test-results/online-host-round2.png' });
+
+  await hostContext.close();
+  await guestContext.close();
+});

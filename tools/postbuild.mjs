@@ -33,6 +33,13 @@ const coreRoutes = [
     robots: 'index,follow,max-image-preview:large',
   },
   {
+    path: 'online',
+    title: '中国象棋联机对战 · 联机码直连双人对弈 | 棋练',
+    description:
+      '无需注册和服务器：一人建房获得 6 位联机码，另一人输入即可通过浏览器直连下中国象棋。',
+    robots: 'index,follow,max-image-preview:large',
+  },
+  {
     path: 'endgames',
     title: '自定义残局 · 自己摆局与 FEN 分享 | 棋练',
     description:

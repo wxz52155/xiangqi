@@ -48,6 +48,15 @@ const staticPages: Record<string, PageSeo> = {
     breadcrumbs: [{ name: '棋练', path: '/' }],
     keywords: ['中国象棋在线下棋', '象棋人机对战', '象棋双人同屏', 'AI 象棋'],
   },
+  '/online': {
+    title: '中国象棋联机对战 · 联机码直连双人对弈 | 棋练',
+    description:
+      '无需注册和服务器：一人建房获得 6 位联机码，另一人输入即可通过浏览器直连下中国象棋，支持悔棋、求和、认输和再来一局。',
+    robots: INDEXABLE,
+    schemaType: 'WebPage',
+    breadcrumbs: [{ name: '棋练', path: '/' }],
+    keywords: ['象棋联机', '中国象棋双人在线', '象棋好友对战', '联机码'],
+  },
   '/endgames': {
     title: '自定义残局 · 自己摆局与 FEN 分享 | 棋练',
     description:

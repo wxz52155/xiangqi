@@ -1,0 +1,82 @@
+name: Web online (P2P) test & preview
+
+# 联机分支：两个真实浏览器通过联机码互连对弈测试，然后发布到 GitHub Pages 预览。
+on:
+  push:
+    branches: [web-online]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: web-online
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Unit tests
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+      - name: Two-browser online game
+        run: npx playwright test tests/e2e/online.spec.ts --reporter=line
+        env:
+          ONLINE_E2E: '1'
+      - name: Publish screenshots to online-preview prerelease
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s globstar nullglob
+          files=(test-results/**/*.png)
+          [ ${#files[@]} -eq 0 ] && exit 0
+          gh release view online-preview >/dev/null 2>&1 || \
+            gh release create online-preview --prerelease --target "$GITHUB_SHA" \
+              --title "联机预览截图" --notes "web-online 分支自动测试截图"
+          i=0; for f in "${files[@]}"; do i=$((i+1)); cp "$f" "shot-$i-$(basename "$f")"; done
+          gh release upload online-preview shot-*.png --clobber
+
+  pages:
+    needs: e2e
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build for GitHub Pages
+        run: pnpm build
+        env:
+          VITE_BASE_PATH: /xiangqi/
+          VITE_SITE_URL: https://wxz52155.github.io/xiangqi/
+          VITE_OUT_DIR: dist-pages
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist-pages
+      - id: deployment
+        uses: actions/deploy-pages@v4
