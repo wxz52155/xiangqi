@@ -36,6 +36,10 @@ jobs:
       - name: Export training content
         run: pnpm export:tv-content
 
+      # 联机 / 语音 / Stockfish 用的网页组件，打进 APK 的 assets/bridge/
+      - name: Build bridge page
+        run: pnpm build:bridge && ls -la android/app/src/main/assets/bridge
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

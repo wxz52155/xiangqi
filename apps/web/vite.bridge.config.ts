@@ -15,7 +15,8 @@ export default defineConfig({
   build: {
     outDir,
     emptyOutDir: true,
-    target: 'es2020',
+    // 电视盒子的系统 WebView 往往停在 Chrome 7x，语法降级到这里
+    target: 'chrome70',
     rollupOptions: { input: path.resolve(__dirname, 'bridge.html') },
   },
   plugins: [

@@ -81,6 +81,8 @@ class Store private constructor(private val context: Context) {
     private val dir: File = runCatching { context.filesDir }.getOrNull() ?: File(System.getProperty("java.io.tmpdir") ?: "/tmp")
     private val historyFile = File(dir, "history.json")
     private val currentFile = File(dir, "current-game.json")
+    private val chessHistoryFile = File(dir, "chess-history.json")
+    private val chessCurrentFile = File(dir, "chess-current.json")
 
     var settings by mutableStateOf(loadSettings())
         private set
@@ -170,10 +172,58 @@ class Store private constructor(private val context: Context) {
         revision++
     }
 
+    // ---------------------------------------------------------------- 国际象棋（同样的记录格式，另存文件）
+    // mode: ai / human / face / online；userColor: 1 白 / -1 黑；result: win / loss / draw / white / black
+
+    private fun readList(file: File): List<GameRecord> = runCatching {
+        if (!file.exists()) return emptyList()
+        val array = JSONArray(file.readText())
+        List(array.length()) { GameRecord.fromJson(array.getJSONObject(it)) }
+    }.getOrDefault(emptyList())
+
+    fun chessHistory(): List<GameRecord> = readList(chessHistoryFile)
+
+    fun addChessHistory(record: GameRecord) {
+        val list = listOf(record) + chessHistory().filter { it.id != record.id }
+        runCatching { chessHistoryFile.writeText(JSONArray(list.take(200).map { it.toJson() }).toString()) }
+        revision++
+    }
+
+    fun deleteChessHistory(id: String) {
+        val list = chessHistory().filter { it.id != id }
+        runCatching { chessHistoryFile.writeText(JSONArray(list.map { it.toJson() }).toString()) }
+        revision++
+    }
+
+    fun chessCurrent(): GameRecord? = runCatching {
+        if (!chessCurrentFile.exists()) null else GameRecord.fromJson(JSONObject(chessCurrentFile.readText()))
+    }.getOrNull()
+
+    fun saveChessCurrent(record: GameRecord?) {
+        runCatching { if (record == null) chessCurrentFile.delete() else chessCurrentFile.writeText(record.toJson().toString()) }
+        revision++
+    }
+
+    // ---------------------------------------------------------------- 联机：只听模式、上次的邀请码
+
+    var listenOnly: Boolean
+        get() = prefs.getBoolean("online_listen_only", false)
+        set(value) { prefs.edit().putBoolean("online_listen_only", value).apply() }
+
+    var chessLevel: Int
+        get() = prefs.getInt("chess_level", 1)
+        set(value) { prefs.edit().putInt("chess_level", value).apply() }
+
+    var chessColor: Int
+        get() = prefs.getInt("chess_color", 1)
+        set(value) { prefs.edit().putInt("chess_color", value).apply() }
+
     fun clearAll() {
         prefs.edit().clear().apply()
         historyFile.delete()
         currentFile.delete()
+        chessHistoryFile.delete()
+        chessCurrentFile.delete()
         settings = Settings()
         revision++
     }

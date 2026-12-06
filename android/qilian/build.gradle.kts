@@ -53,6 +53,10 @@ dependencies {
     api("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     api("androidx.navigation:navigation-compose:2.8.4")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // 联机 / 语音 / Stockfish：隐藏 WebView 复用网页版代码（WebViewAssetLoader）
+    api("androidx.webkit:webkit:1.12.1")
+    // 联机邀请二维码
+    api("com.google.zxing:core:3.5.3")
     debugApi("androidx.compose.ui:ui-tooling")
     api("androidx.compose.ui:ui-tooling-preview")
 

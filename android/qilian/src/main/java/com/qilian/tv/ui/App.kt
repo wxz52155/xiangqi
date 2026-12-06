@@ -48,6 +48,8 @@ import com.qilian.tv.ui.screens.TrainingPlayScreen
 
 class AppDeps(val context: Context, val store: Store, val sounds: Sounds?) {
     val updates = UpdateController(context)
+    /** 联机、语音、Stockfish 用的隐藏网页组件 */
+    val bridge = com.qilian.tv.bridge.Bridge(context)
 }
 
 val LocalDeps = staticCompositionLocalOf<AppDeps> { error("AppDeps missing") }
@@ -60,6 +62,8 @@ object Routes {
     const val HISTORY = "history"
     const val SETTINGS = "settings"
     const val ABOUT = "about"
+    const val CHESS = "chess"
+    const val ONLINE = "online"
 
     fun game(mode: String, color: Int, level: Int, resume: Boolean = false) =
         "game?mode=$mode&color=$color&level=$level&resume=$resume"
@@ -70,13 +74,21 @@ object Routes {
     fun trainList(kind: TrainingKind) = "train/${kind.id}"
     fun trainPlay(kind: TrainingKind, id: String) = "train/${kind.id}/$id"
     fun review(id: String) = "review/$id"
+
+    fun chessPlay(mode: String, color: Int, level: Int, resume: Boolean = false) =
+        "chess/play?mode=$mode&color=$color&level=$level&resume=$resume"
+    fun chessReview(id: String) = "chess/review/$id"
+    fun onlineRoom(code: String, host: Boolean, variant: String = "xiangqi", color: String = "r") =
+        "online/room?code=$code&host=$host&variant=$variant&color=$color"
 }
 
 private data class NavItem(val route: String, val seal: String, val label: String)
 
 private val NAV_ITEMS = listOf(
     NavItem(Routes.HOME, "首", "首页"),
-    NavItem(Routes.SETUP, "弈", "人机对弈"),
+    NavItem(Routes.SETUP, "弈", "中国象棋"),
+    NavItem(Routes.CHESS, "棋", "国际象棋"),
+    NavItem(Routes.ONLINE, "联", "联机对战"),
     NavItem(Routes.TRAIN, "练", "训练营"),
     NavItem(Routes.HISTORY, "谱", "我的棋谱"),
     NavItem(Routes.SETTINGS, "设", "设置"),
@@ -127,6 +139,7 @@ private fun QilianAppContent(deps: AppDeps) {
                 deps.updates.onIdle()
             }
             AppBackground {
+                com.qilian.tv.bridge.BridgeHost(deps.bridge)
                 AppNavHost(nav)
                 UpdateDialog(deps.updates, appScope)
             }
@@ -209,6 +222,45 @@ private fun AppNavHost(nav: NavHostController) {
         composable(Routes.HISTORY) { WithDrawer(nav, Routes.HISTORY) { HistoryScreen(nav) } }
         composable(Routes.SETTINGS) { WithDrawer(nav, Routes.SETTINGS) { SettingsScreen(nav) } }
         composable(Routes.ABOUT) { AboutScreen(nav) }
+        composable(Routes.CHESS) { WithDrawer(nav, Routes.CHESS) { com.qilian.tv.ui.screens.ChessHomeScreen(nav) } }
+        composable(Routes.ONLINE) { WithDrawer(nav, Routes.ONLINE) { com.qilian.tv.ui.screens.OnlineLobbyScreen(nav) } }
+        composable(
+            "chess/play?mode={mode}&color={color}&level={level}&resume={resume}",
+            arguments = listOf(
+                navArgument("mode") { type = NavType.StringType; defaultValue = "ai" },
+                navArgument("color") { type = NavType.IntType; defaultValue = 1 },
+                navArgument("level") { type = NavType.IntType; defaultValue = 1 },
+                navArgument("resume") { type = NavType.BoolType; defaultValue = false },
+            ),
+        ) { e ->
+            val a = e.arguments
+            com.qilian.tv.ui.screens.ChessPlayScreen(
+                nav,
+                a?.getString("mode") ?: "ai",
+                a?.getInt("color") ?: 1,
+                a?.getInt("level") ?: 1,
+                a?.getBoolean("resume") ?: false,
+            )
+        }
+        composable("chess/review/{id}") { e -> com.qilian.tv.ui.screens.ChessReviewScreen(nav, e.arguments?.getString("id") ?: "") }
+        composable(
+            "online/room?code={code}&host={host}&variant={variant}&color={color}",
+            arguments = listOf(
+                navArgument("code") { type = NavType.StringType; defaultValue = "" },
+                navArgument("host") { type = NavType.BoolType; defaultValue = false },
+                navArgument("variant") { type = NavType.StringType; defaultValue = "xiangqi" },
+                navArgument("color") { type = NavType.StringType; defaultValue = "r" },
+            ),
+        ) { e ->
+            val a = e.arguments
+            com.qilian.tv.ui.screens.OnlineRoomScreen(
+                nav,
+                a?.getString("code") ?: "",
+                a?.getBoolean("host") ?: false,
+                a?.getString("variant") ?: "xiangqi",
+                a?.getString("color") ?: "r",
+            )
+        }
 
         composable(
             "game?mode={mode}&color={color}&level={level}&resume={resume}&fen={fen}",

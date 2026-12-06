@@ -50,3 +50,12 @@ The starter tactics, guided endgame lines, opening lessons and explanatory text 
 ## Fonts and artwork
 
 The V1 interface uses system Chinese serif/sans-serif fonts and original CSS/SVG board artwork. The PWA icon is original artwork generated for this project. No third-party board image or piece font is bundled.
+
+## 国际象棋、联机与音效（网页版与 TV 版共用）
+
+- Stockfish 19 lite（nmrugg/stockfish.js 打包的 WebAssembly 版）— GPL-3.0。网页版与 App 的国际象棋 AI。
+- chess.js — BSD-2-Clause；react-chessboard — MIT（网页版）。
+- 棋子图片：lichess “cburnett” 棋子 — CC BY-SA 3.0（App 内 `res/drawable-nodpi/chess_*.png` 由其 SVG 栅格化）。
+- Trystero（`@trystero-p2p/mqtt`、`@trystero-p2p/nostr`）— MIT。联机直连与语音（WebRTC）。
+- ZXing core — Apache-2.0。App 内联机邀请二维码。
+- 音效包「棋类搞笑音效合集」：程序拟音为 NumPy/SciPy 原创合成；中文喊话由 Qwen3-TTS-12Hz-0.6B-CustomVoice 合成（Apache-2.0），见 `apps/web/public/sounds/ATTRIBUTION.txt`。

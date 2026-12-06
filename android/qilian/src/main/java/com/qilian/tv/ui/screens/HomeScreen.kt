@@ -94,6 +94,16 @@ fun HomeScreen(nav: NavHostController) {
                     Triple("进阶", "中", "默认强度，兼顾棋力与速度") to 2,
                     Triple("挑战", "高", "完整强度，认真对弈") to 3,
                 )
+                item {
+                    QuickCard("联机对战", "联", "6 位联机码直连，可开麦聊天，和网页版互通", Palette.Cinnabar, width = 230.dp) {
+                        nav.navigate(Routes.ONLINE)
+                    }
+                }
+                item {
+                    QuickCard("国际象棋", "棋", "Stockfish 四档人机，也能双人对弈", Palette.GoldSoft, width = 220.dp) {
+                        nav.navigate(Routes.CHESS)
+                    }
+                }
                 items(quick) { (info, level) ->
                     QuickCard(
                         title = "人机 · ${info.first}",
@@ -213,7 +223,7 @@ private fun Hero(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Seal("南", size = 30.dp)
                 Spacer(Modifier.width(10.dp))
-                Text("南坡象棋 · 中国象棋", style = Type.Label.copy(color = Palette.GoldSoft, fontSize = 13.sp))
+                Text("南坡象棋 · 中国象棋 · 国际象棋 · 联机", style = Type.Label.copy(color = Palette.GoldSoft, fontSize = 13.sp))
             }
             Spacer(Modifier.height(18.dp))
             Text("静下来，", style = Type.Display)
@@ -223,7 +233,7 @@ private fun Hero(
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                "和 AI 对弈，也能双人同屏；练杀法、拆残局、走开局。棋谱和进度只留在这台设备里。",
+                "和 AI 对弈、双人同屏，或用联机码和朋友隔空下棋；还有国际象棋和杀法残局训练。",
                 style = Type.Body.copy(fontSize = 15.sp),
                 modifier = Modifier.width(470.dp),
             )
@@ -324,7 +334,7 @@ internal fun RecordCard(record: GameRecord, onClick: () -> Unit) {
     }
     FocusCard(onClick = onClick, modifier = Modifier.width(300.dp).height(150.dp), contentPadding = PaddingValues(14.dp)) {
         Row {
-            MiniBoard(board, Modifier.height(122.dp), flipped = record.mode == "ai" && record.userColor == -1)
+            MiniBoard(board, Modifier.height(122.dp), flipped = (record.mode == "ai" || record.mode == "online") && record.userColor == -1)
             Spacer(Modifier.width(14.dp))
             Column {
                 Pill(
@@ -343,7 +353,7 @@ internal fun RecordCard(record: GameRecord, onClick: () -> Unit) {
                     },
                 )
                 Spacer(Modifier.height(8.dp))
-                Text(when (record.mode) { "human" -> "双人同屏"; "face" -> "面对面"; else -> "人机 · ${com.qilian.tv.data.levelLabel(record.level)}" }, style = Type.CardTitle)
+                Text(when (record.mode) { "human" -> "双人同屏"; "face" -> "面对面"; "online" -> "联机对局"; else -> "人机 · ${com.qilian.tv.data.levelLabel(record.level)}" }, style = Type.CardTitle)
                 Spacer(Modifier.height(4.dp))
                 Text("${record.moves.size} 手 · ${if (record.userColor == 1) "执红" else "执黑"}", style = Type.Small)
                 Spacer(Modifier.weight(1f))

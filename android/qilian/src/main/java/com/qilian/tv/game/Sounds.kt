@@ -209,6 +209,34 @@ class Sounds(private val context: Context, private val store: Store) {
         return if (color == Xq.RED) fromRank == 4 && toRank == 5 else fromRank == 5 && toRank == 4
     }
 
+    /** 一步国际象棋落下后的音效。[ended]：checkmate / stalemate / null */
+    fun announceChess(move: com.qilian.tv.chess.ChessMove, givesCheck: Boolean, ended: String?, byOpponent: Boolean = false) {
+        val g = Game.CHESS
+        val flags = move.flags
+        when {
+            ended == "checkmate" -> play(g, "checkmate")
+            ended == "stalemate" -> play(g, "stalemate")
+            givesCheck -> play(g, "check")
+            move.promotion != 0 -> play(g, if (move.promotion == com.qilian.tv.chess.Ch.QUEEN) "promote_queen" else "promote_other")
+            flags and com.qilian.tv.chess.ChessMove.CASTLE_K != 0 -> play(g, "castle_kingside")
+            flags and com.qilian.tv.chess.ChessMove.CASTLE_Q != 0 -> play(g, "castle_queenside")
+            flags and com.qilian.tv.chess.ChessMove.EP != 0 -> play(g, "en_passant")
+            move.captured != 0 -> play(g, "capture")
+            byOpponent && Random.nextFloat() < 0.4f -> play(g, "opponent_move")
+            else -> play(
+                g,
+                when (com.qilian.tv.chess.Ch.typeOf(move.piece)) {
+                    com.qilian.tv.chess.Ch.KING -> "move_king"
+                    com.qilian.tv.chess.Ch.QUEEN -> "move_queen"
+                    com.qilian.tv.chess.Ch.ROOK -> "move_rook"
+                    com.qilian.tv.chess.Ch.BISHOP -> "move_bishop"
+                    com.qilian.tv.chess.Ch.KNIGHT -> "move_knight"
+                    else -> "move_pawn"
+                },
+            )
+        }
+    }
+
     /** 终局：[me] 为空（双人同屏）时统一喊“赢啦” */
     fun announceEnd(game: Game, winner: Int?, me: Int?, delayMs: Long = 1400) {
         val event = when {

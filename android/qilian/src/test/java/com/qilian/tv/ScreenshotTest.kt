@@ -29,6 +29,10 @@ import com.qilian.tv.ui.screens.TrainingListScreen
 import com.qilian.tv.ui.screens.TrainingPlayContent
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 
 /** 1080p 电视（xhdpi → 960×540dp）上渲染主要界面，用于检查布局。 */
 open class ScreenshotTest {
@@ -96,6 +100,58 @@ open class ScreenshotTest {
             }
         }
         GameLayout(game, onExit = {}, onReview = {})
+    }
+
+    @Test
+    fun chessHome() = shot {
+        val nav = rememberNavController()
+        WithDrawer(nav, Routes.CHESS) { com.qilian.tv.ui.screens.ChessHomeScreen(nav) }
+    }
+
+    @Test
+    fun chessGame() = shot {
+        val scope = rememberCoroutineScope()
+        val d = LocalDeps.current
+        val game = androidx.compose.runtime.remember {
+            com.qilian.tv.game.ChessGame(scope, d.store, null, null).apply {
+                start("human", 1, 1)
+                val ch = com.qilian.tv.chess.Ch
+                for (uci in listOf("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6")) {
+                    onSquare(ch.parseSquare(uci.substring(0, 2))); onSquare(ch.parseSquare(uci.substring(2, 4)))
+                }
+                onSquare(ch.parseSquare("f3"))
+            }
+        }
+        com.qilian.tv.ui.screens.ChessLayout(game, onExit = {}, onReview = {})
+    }
+
+    @Test
+    fun chessFace() = shot {
+        val scope = rememberCoroutineScope()
+        val d = LocalDeps.current
+        val game = androidx.compose.runtime.remember {
+            com.qilian.tv.game.ChessGame(scope, d.store, null, null).apply {
+                start("face", 1, 1)
+                val ch = com.qilian.tv.chess.Ch
+                for (uci in listOf("d2d4", "d7d5", "c2c4")) {
+                    onSquare(ch.parseSquare(uci.substring(0, 2))); onSquare(ch.parseSquare(uci.substring(2, 4)))
+                }
+            }
+        }
+        com.qilian.tv.ui.screens.ChessFaceLayout(game, onExit = {})
+    }
+
+    @Test
+    fun onlineLobby() = shot {
+        val nav = rememberNavController()
+        WithDrawer(nav, Routes.ONLINE) { com.qilian.tv.ui.screens.OnlineLobbyScreen(nav) }
+    }
+
+    @Test
+    fun qrCode() = shot {
+        androidx.compose.foundation.layout.Box(Modifier.padding(40.dp)) {
+            com.qilian.tv.ui.screens.QrCode(com.qilian.tv.online.Online.inviteUrl("123456"), Modifier.size(200.dp))
+        }
     }
 
     @Test
