@@ -36,6 +36,8 @@ export type LinkMessage =
   | { t: 'ask'; kind: AskKind }
   | { t: 'answer'; kind: AskKind; ok: boolean }
   | { t: 'emote'; text: string }
+  /** 我的麦克风状态：on=正在说话通道打开，off=静音或没授权 */
+  | { t: 'mic'; on: boolean }
   | { t: 'bye' };
 
 export type LinkStatus =
@@ -58,6 +60,8 @@ export interface LinkHandlers {
   onStatus: (status: LinkStatus, relays: number) => void;
   onMessage: (message: LinkMessage) => void;
   onPeer: (connected: boolean) => void;
+  /** 收到对方的语音流 */
+  onRemoteStream?: (stream: MediaStream) => void;
   onProblem: (problem: LinkProblem | null) => void;
 }
 
@@ -103,6 +107,9 @@ const strategies = [
 
 export class OnlineLink {
   private channels: Channel[] = [];
+  /** 本地麦克风流，只通过一条已连通的通道发给对方，避免两条信令通道各发一份 */
+  private localStream: MediaStream | null = null;
+  private mediaChannel: Channel | null = null;
   private seen = new Set<string>();
   private timers: number[] = [];
   private closed = false;
@@ -188,6 +195,7 @@ export class OnlineLink {
       }
       const wasConnected = this.connected;
       channel.opponent = peerId;
+      if (channel === this.mediaChannel || !this.mediaChannel) this.attachMedia();
       if (!wasConnected) {
         this.setStatus('connected');
         this.handlers.onProblem(null);
@@ -198,10 +206,19 @@ export class OnlineLink {
     room.onPeerLeave(({ peerId }) => {
       if (this.closed || peerId !== channel.opponent) return;
       channel.opponent = null;
+      if (channel === this.mediaChannel) {
+        this.mediaChannel = null;
+        this.attachMedia();
+      }
       if (!this.channels.some((item) => item.opponent)) {
         this.setStatus('peer-left');
         this.handlers.onPeer(false);
       }
+    });
+
+    room.onPeerStream((stream, { peerId }) => {
+      if (this.closed || peerId !== channel.opponent) return;
+      this.handlers.onRemoteStream?.(stream);
     });
 
     room.onError((error) => {
@@ -235,6 +252,31 @@ export class OnlineLink {
     }
   }
 
+  /** 设置（或取消）要发给对方的麦克风流 */
+  setLocalStream(stream: MediaStream | null): void {
+    if (this.mediaChannel && this.localStream) {
+      try {
+        this.mediaChannel.room.removeStream(this.localStream, { target: this.mediaChannel.opponent });
+      } catch {
+        // ignore
+      }
+    }
+    this.mediaChannel = null;
+    this.localStream = stream;
+    this.attachMedia();
+  }
+
+  private attachMedia(): void {
+    if (this.closed || !this.localStream || this.mediaChannel) return;
+    const channel = this.channels.find((item) => item.opponent);
+    if (!channel?.opponent) return;
+    this.mediaChannel = channel;
+    void channel.room.addStream(this.localStream, { target: channel.opponent }).catch((error) => {
+      console.warn('[online] 发送语音失败', error);
+      if (this.mediaChannel === channel) this.mediaChannel = null;
+    });
+  }
+
   get connected(): boolean {
     return this.status === 'connected';
   }
@@ -248,6 +290,8 @@ export class OnlineLink {
       ),
     );
     this.closed = true;
+    this.localStream = null;
+    this.mediaChannel = null;
     this.timers.forEach((id) => {
       window.clearInterval(id);
       window.clearTimeout(id);

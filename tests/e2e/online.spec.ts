@@ -10,7 +10,12 @@ test.skip(!process.env.CI && !process.env.ONLINE_E2E, '联机测试需要外网'
 test.use({
   launchOptions: {
     // 同一台机器上的两个页面互连时，关闭 mDNS 地址隐藏，直接用本机地址
-    args: ['--disable-features=WebRtcHideLocalIpsWithMdns'],
+    args: [
+      '--disable-features=WebRtcHideLocalIpsWithMdns',
+      // 假麦克风 + 自动同意授权，用来测语音
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+    ],
   },
 });
 
@@ -154,6 +159,56 @@ test('online chess with a room code', async ({ browser }) => {
   // 联机国际象棋结束后存进棋谱
   await guest.goto('/chess/history');
   await expect(guest.getByTestId('chess-records')).toContainText('你赢了');
+  await hostContext.close();
+  await guestContext.close();
+});
+
+test('voice chat: auto mic request, dismissed prompt and manual re-request', async ({ browser }) => {
+  const hostContext = await browser.newContext();
+  const guestContext = await browser.newContext();
+  const host = await hostContext.newPage();
+  const guest = await guestContext.newPage();
+  // 访客第一次授权弹窗“被关掉”（NotAllowedError，权限仍是 prompt），之后正常
+  await guest.addInitScript(() => {
+    const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    let calls = 0;
+    navigator.mediaDevices.getUserMedia = (constraints) => {
+      calls += 1;
+      if (calls === 1) return Promise.reject(new DOMException('dismissed', 'NotAllowedError'));
+      return original(constraints);
+    };
+  });
+  await host.goto('/online');
+  await host.getByTestId('online-create').click();
+  const code = (await host.getByTestId('online-code').textContent())?.trim() ?? '';
+  await guest.goto(`/online?code=${code}`);
+  await waitConnected(host);
+  await waitConnected(guest);
+
+  // 房主：连上后自动开麦
+  await expect(host.getByTestId('voice-panel')).toHaveAttribute('data-mic', 'on');
+  // 访客：第一次被关掉，显示重新授权按钮
+  await expect(guest.getByTestId('voice-panel')).toHaveAttribute('data-mic', 'dismissed');
+  await expect(guest.getByTestId('voice-enable')).toContainText('重新授权');
+  await expect(guest.getByTestId('voice-peer')).toHaveAttribute('data-peer-mic', 'on');
+  await guest.getByTestId('voice-enable').click();
+  await expect(guest.getByTestId('voice-panel')).toHaveAttribute('data-mic', 'on');
+  await expect(host.getByTestId('voice-peer')).toHaveAttribute('data-peer-mic', 'on');
+
+  // 双方都收到了对方的音频流
+  const hasAudio = (page: Page) =>
+    page.getByTestId('voice-remote-audio').evaluate((el) => {
+      const stream = (el as HTMLAudioElement).srcObject as MediaStream | null;
+      return stream ? stream.getAudioTracks().length : 0;
+    });
+  await expect.poll(() => hasAudio(host), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(() => hasAudio(guest), { timeout: 30_000 }).toBeGreaterThan(0);
+
+  // 静音后对方看到状态变化
+  await host.getByTestId('voice-mute').click();
+  await expect(guest.getByTestId('voice-peer')).toHaveAttribute('data-peer-mic', 'off');
+  await host.screenshot({ path: 'test-results/online-voice-host.png' });
+  await guest.screenshot({ path: 'test-results/online-voice-guest.png' });
   await hostContext.close();
   await guestContext.close();
 });

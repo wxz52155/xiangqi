@@ -7,6 +7,7 @@ import { ChessBoardView } from '../components/ChessBoardView';
 import { checkedKingSquare, replayChess, type PromotionPiece } from '../lib/chess/rules';
 import { saveChessRecord } from '../lib/chess/history';
 import { Dialog } from '../components/Dialog';
+import { VoicePanel, useVoiceChat } from '../components/VoiceChat';
 import { copyText } from '../lib/clipboard';
 import { announceChessEnd, announceChessMove, announceXiangqiEnd, announceXiangqiMove, CHESS_VOICES, preloadSounds, say, sfx, XIANGQI_VOICES } from '../lib/sounds';
 import { useSettingsStore } from '../stores/settings';
@@ -252,6 +253,9 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
   const [confirmResign, setConfirmResign] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const [everConnected, setEverConnected] = useState(false);
+  // 语音：消息回调里用 ref 调用，避免重新建立连接
+  const setPeerMicRef = useRef<(on: boolean) => void>(() => undefined);
+  const setRemoteRef = useRef<(stream: MediaStream | null) => void>(() => undefined);
 
   const gameRef = useRef(game);
   const syncedRef = useRef(synced);
@@ -407,6 +411,9 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
           setOutgoing(null);
           if (!message.ok) showToast(`对方拒绝了${ASK_TEXT[message.kind]}`);
           return;
+        case 'mic':
+          setPeerMicRef.current(Boolean(message.on));
+          return;
         case 'emote':
           showToast(`对方：${message.text.slice(0, 20)}`);
           return;
@@ -431,6 +438,7 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
         setRelays(count);
       },
       onMessage: (message) => handleMessageRef.current(message),
+      onRemoteStream: (stream) => setRemoteRef.current(stream),
       onPeer: (connected) => {
         if (connected) {
           setEverConnected(true);
@@ -459,6 +467,13 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
   }, [session.code, session.role]);
 
   const connected = status === 'connected';
+  const voice = useVoiceChat({
+    connected,
+    publish: (stream) => linkRef.current?.setLocalStream(stream),
+    announce: (on) => linkRef.current?.send({ t: 'mic', on }),
+  });
+  setPeerMicRef.current = voice.setPeerMicOn;
+  setRemoteRef.current = voice.setRemote;
   const canPlay = connected && synced && !game.result;
 
   const legalTargets = useMemo(() => {
@@ -732,6 +747,8 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
             )}
           </div>
           {outgoing && <p className="online-waiting">已发送{ASK_TEXT[outgoing]}请求，等待对方回应…</p>}
+
+          <VoicePanel voice={voice} connected={connected} />
 
           <div className="online-emotes" aria-label="快捷表情">
             {EMOTES.map((text) => (

@@ -7584,3 +7584,59 @@ h3 { font-size: 1rem; font-weight: 650; }
   .online-hero { align-items: flex-start; gap: 0.8rem; }
   .online-hero-seal { width: 44px; height: 44px; font-size: 1.4rem; }
 }
+
+/* ---- 联机语音 ---- */
+.voice-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-soft);
+}
+.voice-row { display: flex; gap: 0.5rem; }
+.voice-mic {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 0.6rem;
+  align-items: center;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.voice-mic svg { grid-row: 1 / 3; }
+.voice-mic small { grid-column: 2; color: var(--muted); font-weight: 400; font-size: 0.76rem; }
+.voice-mic.is-primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+.voice-mic.is-primary small { color: rgba(255, 255, 255, 0.72); }
+.voice-mic.is-on { border-color: #1f7a5a; color: #155b43; background: #eef7f2; }
+.voice-mic.is-on svg { color: #1f7a5a; }
+.voice-mic.is-speaking { box-shadow: 0 0 0 3px rgba(31, 122, 90, 0.25); }
+.voice-mic:disabled { opacity: 0.55; cursor: default; }
+.voice-speaker {
+  flex: none;
+  width: 48px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.voice-speaker.is-off { color: var(--muted-2); }
+.voice-peer { display: flex; align-items: center; gap: 0.45rem; margin: 0; color: var(--muted); font-size: 0.85rem; }
+.voice-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted-2); transition: transform 120ms ease, background 120ms ease; }
+.voice-peer[data-peer-mic="on"] .voice-dot { background: #1f7a5a; }
+.voice-peer.is-speaking { color: #155b43; }
+.voice-peer.is-speaking .voice-dot { transform: scale(1.5); box-shadow: 0 0 0 4px rgba(31, 122, 90, 0.18); }
+.voice-hint { margin: 0; padding: 0.55rem 0.7rem; border-radius: 10px; background: #fdf3e2; color: #7a4d0b; font-size: 0.82rem; line-height: 1.55; }
+.voice-panel audio { display: none; }
