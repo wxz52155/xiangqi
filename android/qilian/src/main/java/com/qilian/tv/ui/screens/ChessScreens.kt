@@ -105,34 +105,37 @@ fun ChessHomeScreen(nav: NavHostController) {
                     Text("对手", style = Type.Label)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        ChoiceCard("人机对弈", "Stockfish 引擎", "机", mode == "ai", Modifier.focusRequester(first), width = 166.dp) { mode = "ai" }
-                        ChoiceCard("双人同屏", "两人轮流走子", "双", mode == "human", width = 166.dp) { mode = "human" }
-                        ChoiceCard("面对面", "平板横放对坐", "对", mode == "face", width = 166.dp, sealColor = Palette.Jade) { mode = "face" }
+                        ChoiceCard("人机对弈", "四档引擎", "机", mode == "ai", Modifier.focusRequester(first), width = 150.dp) { mode = "ai" }
+                        ChoiceCard("双人同屏", "轮流走子", "双", mode == "human", width = 150.dp) { mode = "human" }
+                        ChoiceCard("面对面", "平板对坐", "对", mode == "face", width = 150.dp, sealColor = Palette.Jade) { mode = "face" }
                     }
                     Spacer(Modifier.height(18.dp))
                     Text("执子", style = Type.Label)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        ChoiceCard("执白先行", "你先走", "白", color == Ch.WHITE, enabled = mode == "ai", sealColor = Palette.GoldSoft) { color = Ch.WHITE }
-                        ChoiceCard("执黑后行", "AI 先走", "黑", color == Ch.BLACK, enabled = mode == "ai", sealColor = Palette.PieceBlack) { color = Ch.BLACK }
+                        ChoiceCard("执白先行", "你先走", "白", color == Ch.WHITE, width = 200.dp, enabled = mode == "ai", sealColor = Palette.GoldSoft) { color = Ch.WHITE }
+                        ChoiceCard("执黑后行", "AI 先走", "黑", color == Ch.BLACK, width = 200.dp, enabled = mode == "ai", sealColor = Palette.PieceBlack) { color = Ch.BLACK }
                     }
                     Spacer(Modifier.height(18.dp))
                     Text("难度", style = Type.Label)
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CHESS_LEVELS.forEach { lv ->
-                            ChoiceCard(
-                                lv.name,
-                                lv.hint,
-                                listOf("初", "业", "进", "大")[lv.id],
-                                level == lv.id,
-                                width = 150.dp,
-                                enabled = mode == "ai",
-                                sealColor = listOf(Palette.Jade, Palette.GoldDeep, Palette.Cinnabar, Palette.PieceBlack)[lv.id],
-                            ) { level = lv.id }
+                    CHESS_LEVELS.chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            row.forEach { lv ->
+                                ChoiceCard(
+                                    lv.name,
+                                    lv.hint,
+                                    listOf("初", "业", "进", "大")[lv.id],
+                                    level == lv.id,
+                                    width = 200.dp,
+                                    enabled = mode == "ai",
+                                    sealColor = listOf(Palette.Jade, Palette.GoldDeep, Palette.Cinnabar, Palette.PieceBlack)[lv.id],
+                                ) { level = lv.id }
+                            }
                         }
+                        Spacer(Modifier.height(10.dp))
                     }
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         TvButton(
                             "开始对局",
@@ -154,7 +157,7 @@ fun ChessHomeScreen(nav: NavHostController) {
                     }
                 }
                 Spacer(Modifier.width(28.dp))
-                Panel(Modifier.width(300.dp)) {
+                Panel(Modifier.width(250.dp)) {
                     Text("这一局", style = Type.Label.copy(color = Palette.Gold))
                     Spacer(Modifier.height(12.dp))
                     ChessBoard(Ch.initial().board, Modifier.fillMaxWidth(), flipped = mode == "ai" && color == Ch.BLACK, interactive = false)

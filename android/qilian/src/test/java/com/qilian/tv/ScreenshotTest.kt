@@ -148,6 +148,26 @@ open class ScreenshotTest {
     }
 
     @Test
+    fun onlineRoom() = shot {
+        val nav = rememberNavController()
+        val owner = androidx.compose.runtime.remember {
+            object : androidx.activity.result.ActivityResultRegistryOwner {
+                override val activityResultRegistry = object : androidx.activity.result.ActivityResultRegistry() {
+                    override fun <I, O> onLaunch(
+                        requestCode: Int,
+                        contract: androidx.activity.result.contract.ActivityResultContract<I, O>,
+                        input: I,
+                        options: androidx.core.app.ActivityOptionsCompat?,
+                    ) = Unit
+                }
+            }
+        }
+        CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides owner) {
+            com.qilian.tv.ui.screens.OnlineRoomScreen(nav, "384920", host = true, variant = "chess", color = "r")
+        }
+    }
+
+    @Test
     fun qrCode() = shot {
         androidx.compose.foundation.layout.Box(Modifier.padding(40.dp)) {
             com.qilian.tv.ui.screens.QrCode(com.qilian.tv.online.Online.inviteUrl("123456"), Modifier.size(200.dp))

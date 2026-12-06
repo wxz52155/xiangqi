@@ -52,7 +52,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :qilian:testDebugUnitTest --tests 'com.qilian.tv.RulesTest' :app:assembleDebug 2>&1 | tee ../build.log
+          ./gradlew --no-daemon :qilian:testDebugUnitTest --tests 'com.qilian.tv.RulesTest' --tests 'com.qilian.tv.ChessRulesTest' --tests 'com.qilian.tv.OnlineGameTest' :app:assembleDebug 2>&1 | tee ../build.log
 
       - name: Record screenshots
         if: always() && steps.compile.outcome == 'success'

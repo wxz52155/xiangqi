@@ -128,7 +128,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :qilian:testDebugUnitTest --tests 'com.qilian.tv.RulesTest' :app:assembleRelease \
+          ./gradlew --no-daemon :qilian:testDebugUnitTest --tests 'com.qilian.tv.RulesTest' --tests 'com.qilian.tv.ChessRulesTest' --tests 'com.qilian.tv.OnlineGameTest' :app:assembleRelease \
             -PversionCode=${{ steps.version.outputs.code }} \
             -PversionName=${{ steps.version.outputs.name }} \
             -PupdateRepo=${{ steps.version.outputs.repo }}

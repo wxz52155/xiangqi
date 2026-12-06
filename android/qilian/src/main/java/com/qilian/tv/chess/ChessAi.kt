@@ -6,7 +6,7 @@ import kotlin.random.Random
 data class ChessLevel(val id: Int, val name: String, val hint: String, val skill: Int, val depth: Int, val movetime: Int)
 
 val CHESS_LEVELS = listOf(
-    ChessLevel(0, "入门", "会送子，适合刚学走法", 0, 1, 120),
+    ChessLevel(0, "入门", "适合刚学走法", 0, 1, 120),
     ChessLevel(1, "业余", "懂基本战术", 4, 4, 250),
     ChessLevel(2, "进阶", "俱乐部水平", 10, 9, 600),
     ChessLevel(3, "大师", "全力计算", 20, 18, 1500),
