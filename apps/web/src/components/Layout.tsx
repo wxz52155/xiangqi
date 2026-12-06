@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Crown, GraduationCap, Home, Settings, Swords, Wifi } from 'lucide-react';
 import { EngineBadge } from './EngineBadge';
@@ -24,6 +25,12 @@ const mobileNav = [
 export function Layout() {
   const location = useLocation();
   usePageSeo(location.pathname);
+  const [updateReady, setUpdateReady] = useState(false);
+  useEffect(() => {
+    const onReady = () => setUpdateReady(true);
+    window.addEventListener('nanpo:update-ready', onReady);
+    return () => window.removeEventListener('nanpo:update-ready', onReady);
+  }, []);
   const isHome = location.pathname === '/';
   const isGameRoute =
     location.pathname === '/play' ||
@@ -110,7 +117,16 @@ export function Layout() {
         <span>南坡象棋</span>
         <span>棋谱只保存在这台设备上</span>
         <NavLink to="/about">关于与开源许可</NavLink>
+        <span className="footer-version">版本 {__APP_VERSION__}</span>
       </footer>
+      {updateReady && (
+        <div className="app-update-bar" role="status">
+          新版本已就绪
+          <button type="button" onClick={() => window.location.reload()}>
+            刷新
+          </button>
+        </div>
+      )}
     </div>
   );
 }

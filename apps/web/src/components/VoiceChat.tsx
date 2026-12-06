@@ -8,7 +8,18 @@ import { Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
  * - 浏览器已永久拒绝时，告诉用户去地址栏里打开权限。
  */
 
-export type MicState = 'idle' | 'asking' | 'on' | 'muted' | 'denied' | 'dismissed' | 'nodevice' | 'unsupported' | 'error';
+export type MicState =
+  | 'idle'
+  | 'asking'
+  | 'on'
+  | 'muted'
+  /** 主动选择只听不说（或者没有麦克风） */
+  | 'listen'
+  | 'denied'
+  | 'dismissed'
+  | 'nodevice'
+  | 'unsupported'
+  | 'error';
 
 interface VoiceChatOptions {
   connected: boolean;
@@ -19,6 +30,7 @@ interface VoiceChatOptions {
 }
 
 const AUTO_ASKED_KEY = 'nanpo-online-mic-asked';
+const LISTEN_ONLY_KEY = 'nanpo-online-listen-only';
 
 async function permissionState(): Promise<PermissionState | 'unknown'> {
   try {
@@ -64,6 +76,11 @@ export function useVoiceChat({ connected, publish, announce }: VoiceChatOptions)
       });
       streamRef.current = stream;
       publishRef.current(stream);
+      try {
+        localStorage.removeItem(LISTEN_ONLY_KEY);
+      } catch {
+        // ignore
+      }
       setMic('on');
       announceRef.current(true);
     } catch (error) {
@@ -74,6 +91,18 @@ export function useVoiceChat({ connected, publish, announce }: VoiceChatOptions)
         const after = await permissionState();
         setMic(after === 'denied' || (before === 'denied') ? 'denied' : 'dismissed');
       } else setMic('error');
+    }
+  }, []);
+
+  /** 只听不说：不再弹授权，照样能听到对方 */
+  const listenOnly = useCallback(() => {
+    streamRef.current?.getAudioTracks().forEach((track) => (track.enabled = false));
+    setMic('listen');
+    announceRef.current(false);
+    try {
+      localStorage.setItem(LISTEN_ONLY_KEY, '1');
+    } catch {
+      // ignore
     }
   }, []);
 
@@ -88,6 +117,10 @@ export function useVoiceChat({ connected, publish, announce }: VoiceChatOptions)
     if (!connected || micRef.current !== 'idle') return;
     let asked = false;
     try {
+      if (localStorage.getItem(LISTEN_ONLY_KEY) === '1') {
+        setMic('listen');
+        return;
+      }
       asked = sessionStorage.getItem(AUTO_ASKED_KEY) === '1';
       sessionStorage.setItem(AUTO_ASKED_KEY, '1');
     } catch {
@@ -135,6 +168,7 @@ export function useVoiceChat({ connected, publish, announce }: VoiceChatOptions)
     mic,
     enable,
     mute,
+    listenOnly,
     remote,
     setRemote,
     peerMicOn,
@@ -221,8 +255,8 @@ export function VoicePanel({ voice, connected }: { voice: ReturnType<typeof useV
         data-testid="voice-enable"
       >
         <Mic size={18} aria-hidden="true" />
-        {mic === 'idle' ? '开启麦克风' : '重新授权麦克风'}
-        <small>{connected ? '和对方语音聊天' : '连上对方后可用'}</small>
+        {mic === 'idle' || mic === 'listen' || mic === 'nodevice' ? '开启麦克风' : '重新授权麦克风'}
+        <small>{!connected ? '连上对方后可用' : mic === 'listen' ? '现在只听对方说话' : '和对方语音聊天'}</small>
       </button>
     );
   })();
@@ -232,9 +266,10 @@ export function VoicePanel({ voice, connected }: { voice: ReturnType<typeof useV
     asking: null,
     on: null,
     muted: null,
+    listen: null,
     dismissed: '刚才的授权弹窗被关掉了。点上面的按钮再请求一次。',
     denied: '浏览器已拒绝麦克风。点地址栏左边的锁形/设置图标，把「麦克风」改成允许，再点上面的按钮。',
-    nodevice: '没找到麦克风。插上耳机或麦克风后再点上面的按钮。',
+    nodevice: '这台设备没有检测到麦克风（比如 Mac mini、台式机）。你仍然能听到对方说话；插上耳机或麦克风后点上面的按钮就能开麦。',
     unsupported: '这个浏览器不支持网页语音（需要 https 和较新的浏览器）。',
     error: '麦克风打开失败，可能被别的应用占用了。关掉其它通话软件后再试。',
   };
@@ -253,6 +288,11 @@ export function VoicePanel({ voice, connected }: { voice: ReturnType<typeof useV
           {voice.speakerOn ? <Volume2 size={18} /> : <VolumeX size={18} />}
         </button>
       </div>
+      {mic !== 'on' && mic !== 'muted' && mic !== 'listen' && mic !== 'asking' && mic !== 'nodevice' && (
+        <button type="button" className="voice-listen" onClick={voice.listenOnly} data-testid="voice-listen">
+          不开麦，只听对方说话
+        </button>
+      )}
       <p className={`voice-peer${peerSpeaking ? ' is-speaking' : ''}`} data-testid="voice-peer" data-peer-mic={voice.peerMicOn ? 'on' : 'off'}>
         <span className="voice-dot" aria-hidden="true" />
         {!connected
@@ -261,7 +301,7 @@ export function VoicePanel({ voice, connected }: { voice: ReturnType<typeof useV
             ? peerSpeaking
               ? '对方正在说话'
               : '对方麦克风开着'
-            : '对方还没开麦克风'}
+            : '对方没开麦克风（对方能听到你说话）'}
       </p>
       {hint[mic] && <p className="voice-hint">{hint[mic]}</p>}
       {voice.needsTap && voice.remote && (

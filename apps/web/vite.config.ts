@@ -4,8 +4,18 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const base = (process.env.VITE_BASE_PATH || '/').replace(/\/?$/, '/');
 
+const appVersion = (
+  process.env.CF_PAGES_COMMIT_SHA ||
+  process.env.VERCEL_GIT_COMMIT_SHA ||
+  process.env.GITHUB_SHA ||
+  'dev'
+).slice(0, 7);
+
 export default defineConfig({
   base,
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
+  },
   plugins: [
     react(),
     VitePWA({

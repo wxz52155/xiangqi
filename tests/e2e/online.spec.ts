@@ -212,3 +212,56 @@ test('voice chat: auto mic request, dismissed prompt and manual re-request', asy
   await hostContext.close();
   await guestContext.close();
 });
+
+test('voice chat: a side without a microphone still hears the other side', async ({ browser }) => {
+  const hostContext = await browser.newContext();
+  const guestContext = await browser.newContext();
+  const host = await hostContext.newPage();
+  const guest = await guestContext.newPage();
+  // 访客模拟 Mac mini：没有麦克风
+  await guest.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no mic', 'NotFoundError'));
+  });
+  await host.goto('/online');
+  await host.getByTestId('online-create').click();
+  const code = (await host.getByTestId('online-code').textContent())?.trim() ?? '';
+  await guest.goto(`/online?code=${code}`);
+  await waitConnected(host);
+  await waitConnected(guest);
+  await expect(host.getByTestId('voice-panel')).toHaveAttribute('data-mic', 'on');
+  await expect(guest.getByTestId('voice-panel')).toHaveAttribute('data-mic', 'nodevice');
+  await expect(guest.getByTestId('voice-panel')).toContainText('仍然能听到对方说话');
+  await expect(guest.getByTestId('voice-enable')).toBeVisible();
+  await expect
+    .poll(
+      () =>
+        guest.getByTestId('voice-remote-audio').evaluate((el) => {
+          const stream = (el as HTMLAudioElement).srcObject as MediaStream | null;
+          return stream ? stream.getAudioTracks().length : 0;
+        }),
+      { timeout: 30_000 },
+    )
+    .toBeGreaterThan(0);
+  await expect(host.getByTestId('voice-peer')).toContainText('对方能听到你说话');
+  await guest.screenshot({ path: 'test-results/online-voice-nomic.png' });
+  await hostContext.close();
+  await guestContext.close();
+});
+
+test('voice chat: listen-only choice skips the mic prompt', async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto('/online');
+  await page.evaluate(() => localStorage.setItem('nanpo-online-listen-only', '1'));
+  const guestContext = await browser.newContext();
+  const guest = await guestContext.newPage();
+  await page.getByTestId('online-create').click();
+  const code = (await page.getByTestId('online-code').textContent())?.trim() ?? '';
+  await guest.goto(`/online?code=${code}`);
+  await waitConnected(page);
+  await expect(page.getByTestId('voice-panel')).toHaveAttribute('data-mic', 'listen');
+  await page.getByTestId('voice-enable').click();
+  await expect(page.getByTestId('voice-panel')).toHaveAttribute('data-mic', 'on');
+  await context.close();
+  await guestContext.close();
+});
