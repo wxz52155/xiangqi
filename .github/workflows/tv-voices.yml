@@ -3,6 +3,10 @@ name: TV voice pack
 # 手动运行：用 Kokoro（Apache-2.0）合成象棋语音，打包放到 voices-build 预发布里供检查与入库。
 on:
   workflow_dispatch:
+    inputs:
+      voice_set:
+        description: 'all 或 chess（只生成国际象棋语句）'
+        default: all
 
 permissions:
   contents: write
@@ -23,6 +27,8 @@ jobs:
           pip install -q "kokoro>=0.9.4" "misaki[zh]>=0.9.4" soundfile faster-whisper
       - name: Generate
         working-directory: tools/tv-voices
+        env:
+          VOICE_SET: ${{ inputs.voice_set }}
         run: python generate.py
       - name: Publish
         env:

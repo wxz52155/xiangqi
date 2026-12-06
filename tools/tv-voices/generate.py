@@ -59,6 +59,25 @@ PHRASES = {
     "lesson_done": ("这一节完成啦！", "残局/开局完成"),
 }
 
+# 国际象棋（网页版）专用语句；将军、吃马、吃象、吃兵、胜负等与象棋共用
+CHESS_PHRASES = {
+    "chess_mate": ("将死！", "国际象棋将死"),
+    "chess_stalemate": ("逼和！", "国际象棋逼和"),
+    "chess_castle": ("王车易位！", "王车易位"),
+    "chess_promote": ("兵升变！", "升变"),
+    "chess_en_passant": ("吃过路兵！", "吃过路兵"),
+    "chess_eat_queen": ("吃掉你的皇后！", "吃后"),
+    "chess_eat_rook": ("吃掉你的车！", "吃车（国际象棋读 chē）"),
+    "chess_queen_out": ("皇后出动！", "后第一次走"),
+    "chess_white_win": ("白方胜！", "双人白胜"),
+}
+
+# VOICE_SET=chess 时只生成国际象棋语句
+if __import__("os").environ.get("VOICE_SET") == "chess":
+    PHRASES = CHESS_PHRASES
+else:
+    PHRASES = {**PHRASES, **CHESS_PHRASES}
+
 
 def trim(wav: np.ndarray, threshold: float = 0.004, pad: int = 3600) -> np.ndarray:
     idx = np.where(np.abs(wav) > threshold)[0]
@@ -106,7 +125,7 @@ def main() -> None:
         for name in report:
             segments, _ = asr.transcribe(
                 str(out / f"{name}.wav"), language="zh", beam_size=5,
-                initial_prompt="中国象棋对局语音：将军，绝杀，困毙，吃车，吃马，吃炮，吃象，吃士，吃兵，出车，跳马，当头炮，架炮，飞象，补士，进兵，过河。",
+                initial_prompt="象棋对局语音：王车易位，兵升变，吃过路兵，皇后，逼和，将死，将军，绝杀，困毙，吃车，吃马，吃炮，吃象，吃士，吃兵，出车，跳马，当头炮，架炮，飞象，补士，进兵，过河。",
             )
             report[name]["heard"] = "".join(s.text for s in segments).strip()
     except Exception as e:  # noqa: BLE001
