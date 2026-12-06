@@ -40,7 +40,8 @@ registerRoute(
 
 if (productionBuild) {
   const navigationHandler = createHandlerBoundToURL(`${basePath}index.html`);
-  registerRoute(new NavigationRoute(navigationHandler));
+  // /app/… 是 TV 应用更新镜像（Pages Functions），不能被 SPA 外壳接管
+  registerRoute(new NavigationRoute(navigationHandler, { denylist: [new RegExp(`^${basePath}app/`)] }));
 } else {
   // VitePWA does not inject a precache manifest in development. Use a
   // network-first runtime cache so 5173 can exercise the same offline paths.

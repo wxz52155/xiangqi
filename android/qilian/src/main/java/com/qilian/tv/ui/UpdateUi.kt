@@ -55,7 +55,13 @@ class UpdateController(private val context: Context) {
         private set
     var dialogOpen by mutableStateOf(false)
     private var job: Job? = null
-    private var autoChecked = false
+    private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+    private var lastAutoCheck = 0L
+
+    /** 对局 / 训练中不弹窗，等回到首页等页面再弹 */
+    var busy by mutableStateOf(false)
+    /** 自动检测发现了新版本，但当时在对局里，等空闲再弹 */
+    private var deferred = false
 
     val latest: Updater.Release?
         get() = when (val s = state) {
@@ -66,11 +72,29 @@ class UpdateController(private val context: Context) {
             else -> null
         }
 
-    /** 启动时静默检测一次，有新版本才弹窗。 */
+    /**
+     * 静默检测：启动时、之后每 6 小时（电视常年不关应用）各一次；有新版本才弹窗。
+     * 点过“稍后”的版本 3 天内不再自动弹（设置页仍显示“新版”）。
+     */
     fun autoCheck(scope: CoroutineScope) {
-        if (autoChecked) return
-        autoChecked = true
+        val now = System.currentTimeMillis()
+        if (now - lastAutoCheck < AUTO_INTERVAL_MS) return
+        lastAutoCheck = now
         check(scope, silent = true)
+    }
+
+    /** 从对局回到空闲页面时调用：补弹之前推迟的更新提示 */
+    fun onIdle() {
+        if (deferred && !busy && latest != null) {
+            deferred = false
+            dialogOpen = true
+        }
+    }
+
+    private fun shouldPrompt(release: Updater.Release): Boolean {
+        val skipped = prefs.getInt("skipped_code", 0)
+        val skippedAt = prefs.getLong("skipped_at", 0)
+        return release.versionCode != skipped || System.currentTimeMillis() - skippedAt > SNOOZE_MS
     }
 
     fun check(scope: CoroutineScope, silent: Boolean = false) {
@@ -81,7 +105,12 @@ class UpdateController(private val context: Context) {
             state = try {
                 val release = Updater.latest()
                 if (Updater.isNewer(release, installed)) {
-                    dialogOpen = true
+                    when {
+                        !silent -> dialogOpen = true
+                        !shouldPrompt(release) -> Unit
+                        busy -> deferred = true
+                        else -> dialogOpen = true
+                    }
                     State.Available(release)
                 } else State.UpToDate
             } catch (e: Exception) {
@@ -126,7 +155,15 @@ class UpdateController(private val context: Context) {
         job?.cancel()
         val release = latest
         state = if (release != null) State.Available(release) else State.Idle
+        if (release != null && dialogOpen) {
+            prefs.edit().putInt("skipped_code", release.versionCode).putLong("skipped_at", System.currentTimeMillis()).apply()
+        }
         dialogOpen = false
+    }
+
+    companion object {
+        const val AUTO_INTERVAL_MS = 6 * 60 * 60 * 1000L
+        const val SNOOZE_MS = 3 * 24 * 60 * 60 * 1000L
     }
 }
 

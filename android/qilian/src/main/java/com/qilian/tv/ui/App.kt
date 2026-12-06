@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -22,6 +23,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.tv.material3.DrawerValue
@@ -111,7 +113,18 @@ private fun QilianAppContent(deps: AppDeps) {
             val appScope = androidx.compose.runtime.rememberCoroutineScope()
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 kotlinx.coroutines.delay(2500)
-                deps.updates.autoCheck(appScope)
+                while (true) {
+                    deps.updates.autoCheck(appScope)
+                    kotlinx.coroutines.delay(30 * 60 * 1000L)
+                }
+            }
+            // 对局、训练、联机房间里不弹更新窗，回到其他页面再补弹
+            val entry by nav.currentBackStackEntryAsState()
+            val route = entry?.destination?.route.orEmpty()
+            androidx.compose.runtime.LaunchedEffect(route) {
+                deps.updates.busy = route.startsWith("game") || route.startsWith("chess/play") ||
+                    route.startsWith("online/room") || route.startsWith("train/")
+                deps.updates.onIdle()
             }
             AppBackground {
                 AppNavHost(nav)

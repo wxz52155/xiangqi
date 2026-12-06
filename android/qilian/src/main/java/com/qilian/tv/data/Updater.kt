@@ -17,10 +17,13 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
- * 在线更新：每次发布时 GitHub Actions 会在 Release 里附带 update.json，
- * 应用通过 gh-proxy 加速地址读取它，发现新版本后下载 APK 并调起系统安装。
+ * 在线更新：每次发布时 GitHub Actions 会在 Release 里附带 update.json。
+ * 读取顺序：自己域名上的镜像（qi.nanpo.cc/app/，Cloudflare 转发 GitHub，国内可达）
+ * → gh-proxy 加速 → 直连 GitHub。发现新版本后下载 APK、校验 SHA-256 并调起系统安装。
  */
 object Updater {
+    /** 自己的更新镜像（functions/app/[[path]].js） */
+    const val MIRROR = "https://qi.nanpo.cc/app/"
     /** 下载加速：在 GitHub 地址前加上这个前缀。 */
     const val PROXY = "https://gh-proxy.org/"
 
@@ -32,8 +35,11 @@ object Updater {
         val sha256: String,
         val size: Long,
         val publishedAt: String,
+        val mirrorApkUrl: String = "",
     ) {
         val proxiedApkUrl get() = if (apkUrl.startsWith(PROXY)) apkUrl else PROXY + apkUrl
+        /** 下载地址按可达性排序，去重 */
+        val downloadUrls get() = listOf(mirrorApkUrl, proxiedApkUrl, apkUrl).filter { it.isNotBlank() }.distinct()
     }
 
     data class Installed(val versionName: String, val versionCode: Long)
@@ -50,7 +56,12 @@ object Updater {
     /** 读取最新版本信息；先走加速地址，失败再直连 GitHub。 */
     suspend fun latest(): Release = withContext(Dispatchers.IO) {
         var lastError: Throwable? = null
-        for (url in listOf(PROXY + manifestUrl, manifestUrl)) {
+        val sources = listOf(
+            MIRROR + "update.json?t=" + System.currentTimeMillis() / 60000,
+            PROXY + manifestUrl,
+            manifestUrl,
+        )
+        for (url in sources) {
             try {
                 return@withContext parse(fetchText(url))
             } catch (e: Throwable) {
@@ -89,6 +100,7 @@ object Updater {
             sha256 = o.optString("sha256"),
             size = o.optLong("size"),
             publishedAt = o.optString("publishedAt"),
+            mirrorApkUrl = o.optString("mirrorApkUrl").takeIf { it.startsWith("https://") }.orEmpty(),
         )
     }
 
@@ -98,7 +110,7 @@ object Updater {
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "NanpoXiangqi-${release.versionName}.apk")
         var lastError: Throwable? = null
-        for (url in listOf(release.proxiedApkUrl, release.apkUrl)) {
+        for (url in release.downloadUrls) {
             try {
                 downloadTo(url, file, release.size, onProgress)
                 if (release.sha256.isNotBlank() && !sha256(file).equals(release.sha256, ignoreCase = true)) {
