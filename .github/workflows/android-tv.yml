@@ -253,3 +253,31 @@ jobs:
             --title "南坡象棋 $TAG" \
             --notes-file release-notes.md \
             --latest
+
+      # 发布后自检：旧版（≤2.0.11，只认 gh-proxy 与直连 GitHub）和新版（qi.nanpo.cc 镜像、ghfast）读取的地址
+      # 都要能拿到这个新版本。直连 GitHub 与镜像必须通过；第三方加速只报告结果（它们偶尔抽风，不由我们控制）。
+      - name: Verify update endpoints
+        if: github.event_name == 'push' || inputs.publish
+        run: |
+          CODE="${{ steps.version.outputs.code }}"
+          REPO="${{ steps.version.outputs.publish }}"
+          LATEST="https://github.com/$REPO/releases/latest/download/update.json"
+          check() { # $1=名字 $2=地址 $3=必须通过(1/0)
+            for i in 1 2 3 4 5 6; do
+              GOT=$(curl -sL --max-time 30 -A NanpoXiangqi "$2" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(s).versionCode))}catch{process.stdout.write("x")}})')
+              if [ "$GOT" = "$CODE" ]; then echo "✅ $1: versionCode $GOT"; return 0; fi
+              sleep 20
+            done
+            if [ "$3" = 1 ]; then echo "::error::$1 没有返回新版本（得到 $GOT）"; return 1; fi
+            echo "::warning::$1 暂时没有返回新版本（得到 $GOT）"
+          }
+          check "直连 GitHub（旧版兜底）" "$LATEST" 1
+          check "qi.nanpo.cc 镜像（新版首选）" "https://qi.nanpo.cc/app/update.json" 1
+          check "gh-proxy（旧版首选）" "https://gh-proxy.org/$LATEST" 0
+          check "ghfast（新版备用）" "https://ghfast.top/$LATEST" 0
+          # 镜像下载的安装包要和 Release 里的一致
+          MIRROR=$(curl -sL https://qi.nanpo.cc/app/update.json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).mirrorApkUrl||""))')
+          curl -sL --max-time 120 -o mirror.apk "$MIRROR"
+          WANT=$(cut -d' ' -f1 "${{ steps.apk.outputs.path }}.sha256")
+          HAVE=$(sha256sum mirror.apk | cut -d' ' -f1)
+          [ "$WANT" = "$HAVE" ] && echo "✅ 镜像安装包校验一致" || { echo "::error::镜像安装包校验不一致 $HAVE != $WANT"; exit 1; }

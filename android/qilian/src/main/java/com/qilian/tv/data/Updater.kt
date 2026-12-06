@@ -19,13 +19,17 @@ import java.security.MessageDigest
 /**
  * 在线更新：每次发布时 GitHub Actions 会在 Release 里附带 update.json。
  * 读取顺序：自己域名上的镜像（qi.nanpo.cc/app/，Cloudflare 转发 GitHub，国内可达）
- * → gh-proxy 加速 → 直连 GitHub。发现新版本后下载 APK、校验 SHA-256 并调起系统安装。
+ * → ghfast.top / gh-proxy 加速 → 直连 GitHub。任何一个能通就能更新。
+ * 注意：v2.0.11 及更早的版本只认 gh-proxy 和直连 GitHub，所以 Release 必须一直发在
+ * wxz52155/xiangqi、标记为 latest、附带 update.json，不能改名。发现新版本后下载 APK、校验 SHA-256 并调起系统安装。
  */
 object Updater {
     /** 自己的更新镜像（functions/app/[[path]].js） */
     const val MIRROR = "https://qi.nanpo.cc/app/"
     /** 下载加速：在 GitHub 地址前加上这个前缀。 */
     const val PROXY = "https://gh-proxy.org/"
+    /** 第二个加速（gh-proxy 对 releases/latest 跳转偶尔失败） */
+    const val PROXY2 = "https://ghfast.top/"
 
     data class Release(
         val versionCode: Int,
@@ -39,7 +43,7 @@ object Updater {
     ) {
         val proxiedApkUrl get() = if (apkUrl.startsWith(PROXY)) apkUrl else PROXY + apkUrl
         /** 下载地址按可达性排序，去重 */
-        val downloadUrls get() = listOf(mirrorApkUrl, proxiedApkUrl, apkUrl).filter { it.isNotBlank() }.distinct()
+        val downloadUrls get() = listOf(mirrorApkUrl, PROXY2 + apkUrl, proxiedApkUrl, apkUrl).filter { it.isNotBlank() }.distinct()
     }
 
     data class Installed(val versionName: String, val versionCode: Long)
@@ -58,6 +62,7 @@ object Updater {
         var lastError: Throwable? = null
         val sources = listOf(
             MIRROR + "update.json?t=" + System.currentTimeMillis() / 60000,
+            PROXY2 + manifestUrl,
             PROXY + manifestUrl,
             manifestUrl,
         )
