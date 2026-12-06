@@ -8,3 +8,4 @@ captures/
 .kotlin/
 # 训练内容由 pnpm export:tv-content 生成
 app/src/main/assets/content/
+app/src/main/assets/bridge/

@@ -150,6 +150,7 @@ class XiangqiGame(
         if (piece != 0 && Xq.colorOf(piece) == position.turn) {
             if (sel == square) {
                 clearSelection()
+                sounds?.cancel()
             } else {
                 selected = square
                 targets = Xq.legalMoves(position).filter { it.from == square }.map { it.to }.toSet()
@@ -160,9 +161,10 @@ class XiangqiGame(
         }
         if (sel != null) {
             clearSelection()
-            flash("这步不能走")
-            sounds?.error()
-            sounds?.say("illegal", position.turn)
+            val blocked = Xq.typeOf(position.board[sel]).let { it == Xq.KNIGHT || it == Xq.BISHOP } &&
+                isBlockedLeg(position.board, sel, square)
+            flash(if (blocked) "被蹩住了，这步走不了" else "这步不能走")
+            sounds?.say(if (blocked) "blocked" else "illegal", position.turn)
         }
     }
 
@@ -179,7 +181,8 @@ class XiangqiGame(
         clearSelection()
         hint = null
         outcome = Xq.outcome(position, hashes)
-        sounds?.announceMove(move, position, plies.dropLast(1).map { it.move }, outcome)
+        val byOpponent = mode == Mode.AI && Xq.colorOf(move.piece) != userColor
+        sounds?.announceMove(move, position, plies.dropLast(1).map { it.move }, outcome, byOpponent)
         if (!finished && Xq.inCheck(position.board, position.turn)) flash("将军！")
         if (finished) finishGame(voiceDelay = 1300) else save()
     }
@@ -268,7 +271,6 @@ class XiangqiGame(
         outcome = Outcome.Playing
         clearSelection()
         hint = null
-        sounds?.move()
         sounds?.say("undo", if (mode == Mode.AI) userColor else position.turn)
         save()
         maybeAi()
@@ -281,7 +283,7 @@ class XiangqiGame(
         val loser = if (mode == Mode.AI) userColor else position.turn
         outcome = Outcome.Win(-loser, WinReason.RESIGN)
         sounds?.say("resign", loser, 0)
-        finishGame(voiceDelay = 1200)
+        finishGame(voiceDelay = 1800)
     }
 
     /** 面对面模式：指定某一方认输。 */
@@ -290,9 +292,8 @@ class XiangqiGame(
         aiJob?.cancel()
         thinking = false
         outcome = Outcome.Win(-color, WinReason.RESIGN)
-        sounds?.finish()
         sounds?.say("resign", color, 0)
-        finishGame(voiceDelay = 1200)
+        finishGame(voiceDelay = 1800)
     }
 
     fun flip() {
@@ -347,12 +348,13 @@ class XiangqiGame(
         val o = outcome
         // 结束语音：人机按你的胜负，双人按红黑
         when (o) {
-            is Outcome.Draw -> sounds?.say("draw", Xq.RED, voiceDelay)
-            is Outcome.Win -> if (mode == Mode.AI) {
-                sounds?.say(if (o.winner == userColor) "win" else "lose", userColor, voiceDelay)
-            } else {
-                sounds?.say(if (o.winner == Xq.RED) "red_win" else "black_win", o.winner, voiceDelay)
-            }
+            is Outcome.Draw -> sounds?.announceEnd(Sounds.Game.XIANGQI, null, null, voiceDelay)
+            is Outcome.Win -> sounds?.announceEnd(
+                Sounds.Game.XIANGQI,
+                o.winner,
+                if (mode == Mode.AI) userColor else null,
+                voiceDelay,
+            )
             else -> Unit
         }
         val result = when (o) {
@@ -389,5 +391,21 @@ class XiangqiGame(
 
     companion object {
         fun newId() = "g" + System.currentTimeMillis().toString(36) + (100..999).random()
+    }
+}
+
+/** 马腿 / 象眼被堵：几何上是马、象的走法，但中间有子 */
+internal fun isBlockedLeg(board: IntArray, from: Int, to: Int): Boolean {
+    val type = Xq.typeOf(board[from])
+    val df = Xq.fileOf(to) - Xq.fileOf(from)
+    val dr = Xq.rankOf(to) - Xq.rankOf(from)
+    val step = { f: Int, r: Int -> from + f + r * 9 }
+    return when (type) {
+        Xq.KNIGHT -> {
+            val isL = (kotlin.math.abs(df) == 1 && kotlin.math.abs(dr) == 2) || (kotlin.math.abs(df) == 2 && kotlin.math.abs(dr) == 1)
+            isL && board[if (kotlin.math.abs(df) == 2) step(Integer.signum(df), 0) else step(0, Integer.signum(dr))] != 0
+        }
+        Xq.BISHOP -> kotlin.math.abs(df) == 2 && kotlin.math.abs(dr) == 2 && board[step(Integer.signum(df), Integer.signum(dr))] != 0
+        else -> false
     }
 }

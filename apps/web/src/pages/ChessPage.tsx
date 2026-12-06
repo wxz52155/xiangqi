@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowLeftRight, Bot, Flag, History, Plus, RotateCcw, Users, Wifi } from 'lucide-react';
 import { ChessBoardView } from '../components/ChessBoardView';
 import { Dialog } from '../components/Dialog';
-import { announceChessEnd, announceChessMove, CHESS_VOICES, preloadSounds, say, sfx } from '../lib/sounds';
+import { announceChessMove, announceEnd, playEvent, preloadSounds } from '../lib/sounds';
 import { CHESS_LEVELS, chessEngine, levelById } from '../lib/chess/engine';
 import {
   CHESS_COLOR_NAME,
@@ -39,7 +39,7 @@ export function ChessPage() {
 
   useEffect(() => {
     chessEngine.warmUp();
-    preloadSounds(CHESS_VOICES);
+    preloadSounds('chess');
   }, []);
 
   if (!record) return <ChessSetup onStart={setRecord} />;
@@ -53,7 +53,7 @@ function ChessSetup({ onStart }: { onStart: (record: ChessRecord) => void }) {
 
   const start = () => {
     const playerColor: ChessColor = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
-    say('start', true, 150);
+    playEvent('chess', 'game_start', 100);
     onStart({
       id: newRecordId(),
       mode,
@@ -201,13 +201,13 @@ function ChessGame({ record, setRecord }: { record: ChessRecord; setRecord: (rec
   );
 
   const applyMove = useCallback(
-    (from: string, to: string, promotion?: PromotionPiece): boolean => {
+    (from: string, to: string, promotion?: PromotionPiece, byAi = false): boolean => {
       const current = recordRef.current;
       if (current.result) return false;
-      const { chess: board, history: before } = replayChess(current.moves);
+      const { chess: board } = replayChess(current.moves);
       const move = tryMove(board, from, to, promotion);
       if (!move) {
-        sfx('error', 0.5);
+        playEvent('chess', 'illegal');
         return false;
       }
       const end = boardEnd(board);
@@ -217,8 +217,10 @@ function ChessGame({ record, setRecord }: { record: ChessRecord; setRecord: (rec
         san: [...current.san, move.san],
         result: end,
       });
-      announceChessMove(move, before, end?.reason === 'checkmate' ? 'mate' : end?.reason === 'stalemate' ? 'stalemate' : null);
-      if (end) announceChessEnd(end, { me: current.mode === 'ai' ? current.playerColor : undefined });
+      announceChessMove(move, end?.reason === 'checkmate' ? 'mate' : end?.reason === 'stalemate' ? 'stalemate' : null, {
+        byOpponent: byAi,
+      });
+      if (end) announceEnd('chess', end, { me: current.mode === 'ai' ? current.playerColor : undefined });
       return true;
     },
     [commit],
@@ -238,7 +240,7 @@ function ChessGame({ record, setRecord }: { record: ChessRecord; setRecord: (rec
         const wait = 450 - (Date.now() - started);
         if (wait > 0) await new Promise((resolve) => window.setTimeout(resolve, wait));
         if (cancelled) return;
-        applyMove(uci.slice(0, 2), uci.slice(2, 4), (uci[4] as PromotionPiece | undefined) ?? undefined);
+        applyMove(uci.slice(0, 2), uci.slice(2, 4), (uci[4] as PromotionPiece | undefined) ?? undefined, true);
       })
       .catch((error: Error) => {
         if (!cancelled && error.message !== 'aborted') setAiError('AI 引擎加载失败，请刷新页面重试。');
@@ -263,7 +265,7 @@ function ChessGame({ record, setRecord }: { record: ChessRecord; setRecord: (rec
     count = Math.min(count, current.moves.length);
     if (count === 0) return;
     chessEngine.stop();
-    say('undo', current.mode === 'ai' ? current.playerColor === 'w' : turn !== 'w', 0);
+    playEvent('chess', 'undo');
     setRecord({
       ...current,
       moves: current.moves.slice(0, -count),
@@ -281,8 +283,8 @@ function ChessGame({ record, setRecord }: { record: ChessRecord; setRecord: (rec
     const finished: ChessResult = { winner: other(loser), reason: 'resign' };
     chessEngine.stop();
     commit({ ...current, result: finished });
-    say('resign', loser === 'w', 0);
-    announceChessEnd(finished, { me: current.mode === 'ai' ? current.playerColor : undefined, delayMs: 1200 });
+    playEvent('chess', 'resign');
+    announceEnd('chess', finished, { me: current.mode === 'ai' ? current.playerColor : undefined, delayMs: 1800 });
   };
 
   const newGame = () => {
@@ -296,7 +298,7 @@ function ChessGame({ record, setRecord }: { record: ChessRecord; setRecord: (rec
     const current = recordRef.current;
     if (current.result) return;
     commit({ ...current, result: { winner: null, reason: 'draw-agreed' } });
-    announceChessEnd({ winner: null, reason: 'draw-agreed' }, { delayMs: 0 });
+    announceEnd('chess', { winner: null, reason: 'draw-agreed' }, { delayMs: 0 });
   };
 
   const orientation: ChessColor =

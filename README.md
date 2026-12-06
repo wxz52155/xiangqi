@@ -99,7 +99,7 @@
 - 象棋规则核从网页版 TypeScript 移植到 Kotlin，用 perft 走法计数（44 / 1920 / 79666）校验与原实现一致
 - 训练题库由网页版内容包导出，随 APK 打包，离线可用
 - 内置裁剪过的思源宋体（Noto Serif CJK）用于标题与棋子
-- 语音由开源中文 TTS 模型 Kokoro-82M-v1.1-zh（Apache-2.0）合成，脚本见 `tools/tv-voices/generate.py`，手动运行工作流 “TV voice pack” 可重新生成（含语音识别回读校验）
+- 音效用「棋类搞笑音效合集」（NumPy 原创拟音 + Qwen3-TTS 中文喊话，Apache-2.0），和网页版同一套，事件表见 `android/qilian/src/main/java/com/qilian/tv/game/SfxBank.kt`
 
 ```text
 android/
@@ -174,6 +174,7 @@ cd android
 
 和电视版共用同一套声音（`apps/web/public/sounds/`）：木质落子、吃子、将军、终局音，加语音播报（先手方男声、后手方女声）。
 
-- 中国象棋：将军 / 连将、绝杀、困毙、吃车马炮象士兵、出车、跳马、当头炮、过河、老将出马、开局、悔棋、认输、胜负。
-- 国际象棋：将军、将死、逼和、王车易位、兵升变、吃过路兵、吃掉皇后/车/马/象/兵、皇后出动、白方胜/黑方胜。
-- 设置页可分别开关「音效」和「语音」。语音用 `tools/tv-voices/generate.py`（Kokoro，Apache-2.0）生成，`VOICE_SET=chess` 只生成国际象棋语句。
+- 音效包：「棋类搞笑音效合集」——喜剧拟音配中文喊话（NumPy 原创合成 + Qwen3-TTS，Apache-2.0，见 `apps/web/public/sounds/ATTRIBUTION.txt`）。
+- 中国象棋 36 个事件、国际象棋 25 个事件（各子走子、吃子、兑子、将军 / 双将 / 应将、绝杀、困毙、卒过河、架炮 / 开炮、蹩马腿、王车易位、升变、吃过路兵、悔棋、认输、开局、胜负和等）。每个事件有主音效和 1~2 条备选，随机挑一条，同一事件不连续重复；AI / 联机对方的普通走子有时改喊“对方走了”。
+- 设置页可分别开关「音效」和「语音」：关掉语音时只播同一事件的纯拟音。
+- 事件表由 `tools/sfx/build_bank.py` 从 `tools/sfx/events.json` 生成（网页 `src/lib/sfxBank.ts` 与 TV 版 `SfxBank.kt` 共用）。音效不进 Service Worker 预缓存，第一次播放时下载并缓存。

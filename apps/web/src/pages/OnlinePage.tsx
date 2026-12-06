@@ -9,7 +9,7 @@ import { saveChessRecord } from '../lib/chess/history';
 import { Dialog } from '../components/Dialog';
 import { VoicePanel, useVoiceChat } from '../components/VoiceChat';
 import { copyText } from '../lib/clipboard';
-import { announceChessEnd, announceChessMove, announceXiangqiEnd, announceXiangqiMove, CHESS_VOICES, preloadSounds, say, sfx, XIANGQI_VOICES } from '../lib/sounds';
+import { announceChessMove, announceEnd, announceXiangqiMove, playEvent, preloadSounds } from '../lib/sounds';
 import { useSettingsStore } from '../stores/settings';
 import {
   colorOf,
@@ -294,16 +294,17 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
   }, []);
 
   useEffect(() => {
-    preloadSounds([...XIANGQI_VOICES, ...CHESS_VOICES]);
+    preloadSounds(variantOf(gameRef.current) === 'chess' ? 'chess' : 'xiangqi');
   }, []);
 
   /** 棋局快照变化时的声音：落子播报、悔棋、终局、新一局 */
   const announceChange = useCallback(
     (prev: OnlineGame, next: OnlineGame) => {
       const chess = variantOf(next) === 'chess';
+      const sfxGame = chess ? 'chess' : 'xiangqi';
       const me = colorOf(next, isHost);
       if (next.round !== prev.round) {
-        say('start', true, 300);
+        playEvent(sfxGame, 'restart', 200);
         return;
       }
       if (next.moves.length > prev.moves.length) {
@@ -313,27 +314,24 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
           const last = history[history.length - 1];
           if (last) {
             const ended = end?.reason === 'checkmate' ? 'mate' : end?.reason === 'stalemate' ? 'stalemate' : null;
-            announceChessMove(last, history.slice(0, -1), ended);
+            announceChessMove(last, ended, { byOpponent: fromChessColor(last.color) !== me });
           }
         } else {
           const infos = xiangqiMoveInfos(next);
           const last = infos[infos.length - 1];
-          if (last) announceXiangqiMove(last, infos.slice(0, -1), end ? { winner: end.winner, reason: end.reason } : null);
+          if (last) {
+            announceXiangqiMove(last, infos.slice(0, -1), end ? { winner: end.winner, reason: end.reason } : null, {
+              byOpponent: last.color !== me,
+            });
+          }
         }
       } else if (next.moves.length < prev.moves.length) {
-        say('undo', me === 'r', 0);
+        playEvent(sfxGame, 'undo');
       }
       if (next.result && !prev.result) {
-        if (next.result.reason === 'resign') say('resign', next.result.winner !== 'r', 0);
-        const delayMs = next.moves.length > prev.moves.length ? 1100 : 900;
-        if (chess) {
-          announceChessEnd(
-            { winner: next.result.winner ? toChessColor(next.result.winner) : null, reason: next.result.reason },
-            { me: toChessColor(me), delayMs },
-          );
-        } else {
-          announceXiangqiEnd({ winner: next.result.winner, reason: next.result.reason }, { me, delayMs });
-        }
+        if (next.result.reason === 'resign') playEvent(sfxGame, 'resign');
+        const delayMs = next.moves.length > prev.moves.length || next.result.reason === 'resign' ? 1500 : 0;
+        announceEnd(sfxGame, { winner: next.result.winner, reason: next.result.reason }, { me, delayMs });
       }
     },
     [isHost],
@@ -405,7 +403,7 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
         }
         case 'ask':
           setIncoming({ kind: message.kind });
-          sfx('check', 0.6);
+          playEvent(variantOf(gameRef.current) === 'chess' ? 'chess' : 'xiangqi', message.kind === 'draw' ? 'draw_offer' : 'select');
           return;
         case 'answer':
           setOutgoing(null);

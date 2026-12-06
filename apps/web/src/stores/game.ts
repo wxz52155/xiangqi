@@ -26,7 +26,7 @@ import {
   saveFinishedGame,
 } from '../lib/storage';
 import { normalizePosition } from '../lib/customEndgame';
-import { announceXiangqiEnd, announceXiangqiMove, preloadSounds, say, XIANGQI_VOICES } from '../lib/sounds';
+import { announceEnd, announceXiangqiMove, countCheckers, isBlockedLeg, playEvent, playTick, preloadSounds, vibrateMove } from '../lib/sounds';
 import type {
   FinishedGame,
   GameMode,
@@ -255,6 +255,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   async startNewGame(playerColor, level, opponent = 'ai', initialFen = START_FEN) {
+    const restarting = Boolean(get().current?.moves.length);
     if (opponent === 'ai' && !useEngineStore.getState().engineReady) {
       set({ error: 'AI 尚未就绪，暂时不能开始与 AI 的对局' });
       return false;
@@ -319,8 +320,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       hintToken: get().hintToken + 1,
     });
     persist(game);
-    preloadSounds(XIANGQI_VOICES);
-    say('start', true, 200);
+    preloadSounds('xiangqi');
+    playEvent('xiangqi', restarting ? 'restart' : 'game_start', 150);
     return true;
   },
 
@@ -433,11 +434,13 @@ export const useGameStore = create<GameState>((set, get) => ({
         .filter((move) => move.from === square)
         .map((move) => move.to);
       set({ selected: square, legalTargets: targets, notice: targets.length === 0 ? '这枚棋子暂时不能走' : null });
+      playTick('xiangqi', 'select');
       return;
     }
 
     if (state.selected === square) {
       set({ selected: null, legalTargets: [], notice: null });
+      playTick('xiangqi', 'cancel_select');
       return;
     }
 
@@ -450,7 +453,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
 
     if (!state.legalTargets.includes(square)) {
-      set({ selected: null, legalTargets: [], notice: '这步棋不能走' });
+      const blocked = isBlockedLeg(game.position, state.selected, square);
+      set({ selected: null, legalTargets: [], notice: blocked ? '被蹩住了，这步走不了' : '这步棋不能走' });
+      playEvent('xiangqi', blocked ? 'blocked' : 'illegal');
+      vibrateMove('error');
       return;
     }
 
@@ -485,10 +491,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       hintToken: get().hintToken + 1,
     });
     persist(next);
-    announceXiangqiMove(record, game.moves, endInfo(end));
+    announceXiangqiMove(record, game.moves, endInfo(end), {
+      checkers: result.givesCheck ? countCheckers(result.position, record.color) : 0,
+    });
     if (finished) {
       void enqueueFinished(next);
-      announceXiangqiEnd(endInfo(end)!, { me: game.mode === 'ai' ? game.playerColor : undefined });
+      announceEnd('xiangqi', endInfo(end)!, { me: game.mode === 'ai' ? game.playerColor : undefined });
     }
   },
 
@@ -583,10 +591,13 @@ export const useGameStore = create<GameState>((set, get) => ({
         aiProgress: null,
       });
       persist(next);
-      announceXiangqiMove(record, latest.current.moves, endInfo(end));
+      announceXiangqiMove(record, latest.current.moves, endInfo(end), {
+        byOpponent: true,
+        checkers: result.givesCheck ? countCheckers(result.position, record.color) : 0,
+      });
       if (finished) {
         void enqueueFinished(next);
-        announceXiangqiEnd(endInfo(end)!, { me: game.mode === 'ai' ? game.playerColor : undefined });
+        announceEnd('xiangqi', endInfo(end)!, { me: game.mode === 'ai' ? game.playerColor : undefined });
       }
     } catch (error) {
       const latest = get();
@@ -710,7 +721,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       hintToken: get().hintToken + 1,
     });
     persist(next);
-    say('undo', game.mode === 'human' ? last.color === 'r' : game.playerColor === 'r', 0);
+    playEvent('xiangqi', 'undo');
     if (aiTurn) void get().requestAi();
   },
 
@@ -726,10 +737,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     });
     set({ current: next, selected: null, legalTargets: [], hint: null, aiInFlight: false });
     persist(next);
-    say('resign', resigner === 'r', 0);
-    announceXiangqiEnd({ winner: opposite(resigner), reason: 'resign' }, {
+    playEvent('xiangqi', 'resign');
+    announceEnd('xiangqi', { winner: opposite(resigner), reason: 'resign' }, {
       me: game.mode === 'ai' ? game.playerColor : undefined,
-      delayMs: 1200,
+      delayMs: 1800,
     });
     await enqueueFinished(next);
   },

@@ -108,7 +108,7 @@ class TrainingSession(
         plies = plies + PlyRecord(position, move, Xq.notation(position, move))
         position = Xq.play(position, move)
         clear()
-        sounds?.announceMove(move, position, history, Xq.outcome(position))
+        sounds?.announceMove(move, position, history, Xq.outcome(position), byOpponent = Xq.colorOf(move.piece) != userColor)
     }
 
     private fun userMove(move: Move) {
@@ -122,7 +122,6 @@ class TrainingSession(
                 if (outcome is Outcome.Win) complete() else continueTacticLine(move.ucci)
             } else {
                 errors++
-                sounds?.error()
                 sounds?.say("wrong", userColor, 700)
                 flash("这步没有形成杀棋，再想想")
                 busy = true
@@ -139,7 +138,6 @@ class TrainingSession(
         val expected = mainLine.getOrNull(lineIndex)
         if (expected != null && move.ucci != expected.ucci) {
             errors++
-            sounds?.error()
             sounds?.say("wrong", userColor)
             val target = Xq.parseUcci(expected.ucci)
             val m = target?.let { Xq.findLegal(position, it.first, it.second) }
@@ -201,7 +199,6 @@ class TrainingSession(
         busy = false
         autoPlaying = false
         hintArrow = null
-        sounds?.finish()
         sounds?.say(if (tactic != null) "solved" else "lesson_done", userColor, 1100)
         store.markCompleted(item.kind, item.id)
         comment = when {
@@ -280,7 +277,7 @@ class TrainingSession(
         solved = false
         comment = mainLine.getOrNull(lineIndex - 1)?.comment
         clear()
-        if (count > 0) sounds?.move()
+        if (count > 0) sounds?.say("undo")
     }
 
     private fun flash(text: String) {

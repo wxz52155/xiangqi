@@ -5,21 +5,27 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Handler
 import android.os.Looper
-import com.qilian.tv.R
+import android.os.SystemClock
 import com.qilian.tv.data.Store
 import com.qilian.tv.xiangqi.Move
 import com.qilian.tv.xiangqi.Outcome
 import com.qilian.tv.xiangqi.Position
 import com.qilian.tv.xiangqi.WinReason
 import com.qilian.tv.xiangqi.Xq
+import kotlin.random.Random
 
 /**
- * 落子音效（木质轻响）+ 语音播报（红方男声、黑方女声）。
- * 语音由 tools/tv-voices/generate.py 用 Kokoro（Apache-2.0）合成。
+ * 音效：「棋类搞笑音效合集」（喜剧拟音 + 中文喊话），和网页版同一套。
+ * - 每个事件有主音效和 1~2 条备选，随机挑，同一事件不连续重复；
+ * - 设置里关掉「语音」时改播同事件的纯拟音（foley）；
+ * - 一次只播一条喊话，新的盖过旧的。
+ * 事件表见 [SfxBank]（tools/sfx/build_bank.py 生成）。
  */
-class Sounds(context: Context, private val store: Store) {
+class Sounds(private val context: Context, private val store: Store) {
+    enum class Game { XIANGQI, CHESS }
+
     private val pool: SoundPool = SoundPool.Builder()
-        .setMaxStreams(6)
+        .setMaxStreams(4)
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME)
@@ -29,132 +35,188 @@ class Sounds(context: Context, private val store: Store) {
         .build()
     private val handler = Handler(Looper.getMainLooper())
 
-    private val moveId = pool.load(context, R.raw.piece_move, 1)
-    private val selectId = pool.load(context, R.raw.piece_select, 1)
-    private val captureId = pool.load(context, R.raw.piece_capture, 1)
-    private val checkId = pool.load(context, R.raw.check, 1)
-    private val errorId = pool.load(context, R.raw.error, 1)
-    private val finishId = pool.load(context, R.raw.finish, 1)
+    /** res id → SoundPool sample id */
+    private val samples = HashMap<Int, Int>()
+    private val loaded = HashSet<Int>()
+    /** 还没解码完就要播的：sample id → (请求时间, 音量) */
+    private val pending = HashMap<Int, Pair<Long, Float>>()
+    private val lastPicked = HashMap<String, Int>()
+    private var currentStream = 0
+    private var lastVoiceAt = 0L
 
-    /** 语音：key → (男声, 女声)。显式引用 R.raw，避免被资源压缩删掉。 */
-    private val voices: Map<String, Pair<Int, Int>> = mapOf(
-        "check" to (R.raw.voice_check_m to R.raw.voice_check_f),
-        "check2" to (R.raw.voice_check2_m to R.raw.voice_check2_f),
-        "mate" to (R.raw.voice_mate_m to R.raw.voice_mate_f),
-        "stalemate" to (R.raw.voice_stalemate_m to R.raw.voice_stalemate_f),
-        "eat_rook" to (R.raw.voice_eat_rook_m to R.raw.voice_eat_rook_f),
-        "eat_knight" to (R.raw.voice_eat_knight_m to R.raw.voice_eat_knight_f),
-        "eat_cannon" to (R.raw.voice_eat_cannon_m to R.raw.voice_eat_cannon_f),
-        "eat_bishop" to (R.raw.voice_eat_bishop_m to R.raw.voice_eat_bishop_f),
-        "eat_advisor" to (R.raw.voice_eat_advisor_m to R.raw.voice_eat_advisor_f),
-        "eat_pawn" to (R.raw.voice_eat_pawn_m to R.raw.voice_eat_pawn_f),
-        "out_rook" to (R.raw.voice_out_rook_m to R.raw.voice_out_rook_f),
-        "out_knight" to (R.raw.voice_out_knight_m to R.raw.voice_out_knight_f),
-        "center_cannon" to (R.raw.voice_center_cannon_m to R.raw.voice_center_cannon_f),
-        "out_cannon" to (R.raw.voice_out_cannon_m to R.raw.voice_out_cannon_f),
-        "out_bishop" to (R.raw.voice_out_bishop_m to R.raw.voice_out_bishop_f),
-        "out_advisor" to (R.raw.voice_out_advisor_m to R.raw.voice_out_advisor_f),
-        "out_pawn" to (R.raw.voice_out_pawn_m to R.raw.voice_out_pawn_f),
-        "cross_river" to (R.raw.voice_cross_river_m to R.raw.voice_cross_river_f),
-        "king_move" to (R.raw.voice_king_move_m to R.raw.voice_king_move_f),
-        "start" to (R.raw.voice_start_m to R.raw.voice_start_f),
-        "win" to (R.raw.voice_win_m to R.raw.voice_win_f),
-        "lose" to (R.raw.voice_lose_m to R.raw.voice_lose_f),
-        "draw" to (R.raw.voice_draw_m to R.raw.voice_draw_f),
-        "red_win" to (R.raw.voice_red_win_m to R.raw.voice_red_win_f),
-        "black_win" to (R.raw.voice_black_win_m to R.raw.voice_black_win_f),
-        "resign" to (R.raw.voice_resign_m to R.raw.voice_resign_f),
-        "undo" to (R.raw.voice_undo_m to R.raw.voice_undo_f),
-        "hint" to (R.raw.voice_hint_m to R.raw.voice_hint_f),
-        "illegal" to (R.raw.voice_illegal_m to R.raw.voice_illegal_f),
-        "solved" to (R.raw.voice_solved_m to R.raw.voice_solved_f),
-        "wrong" to (R.raw.voice_wrong_m to R.raw.voice_wrong_f),
-        "lesson_done" to (R.raw.voice_lesson_done_m to R.raw.voice_lesson_done_f),
-    ).mapValues { (_, ids) -> pool.load(context, ids.first, 1) to pool.load(context, ids.second, 1) }
-
-    private fun play(id: Int, volume: Float = 0.9f) {
-        if (!store.settings.sound) return
-        pool.play(id, volume, volume, 1, 0, 1f)
+    init {
+        pool.setOnLoadCompleteListener { _, sampleId, status ->
+            if (status != 0) return@setOnLoadCompleteListener
+            loaded.add(sampleId)
+            val waiting = pending.remove(sampleId) ?: return@setOnLoadCompleteListener
+            // 解码太慢就算了，别在不相干的时候突然喊一声
+            if (SystemClock.uptimeMillis() - waiting.first < 1500) start(sampleId, waiting.second)
+        }
+        preload(Game.XIANGQI)
     }
 
-    fun move() = play(moveId)
-    fun select() = play(selectId, 0.6f)
-    fun capture() = play(captureId)
-    fun check() = play(checkId, 0.8f)
-    fun error() = play(errorId, 0.5f)
-    fun finish() = play(finishId, 0.8f)
+    private fun bank(game: Game) = if (game == Game.CHESS) SfxBank.chess else SfxBank.xiangqi
 
-    /**
-     * 播一句语音。[color] 决定男声（红方）还是女声（黑方）；[delayMs] 让语音落在木头声之后。
-     */
-    fun say(key: String, color: Int = Xq.RED, delayMs: Long = 120) {
-        if (!store.settings.voice) return
-        val ids = voices[key] ?: return
-        val id = if (color == Xq.BLACK) ids.second else ids.first
-        handler.postDelayed({ pool.play(id, 1f, 1f, 2, 0, 1f) }, delayMs)
-    }
+    private fun sample(res: Int): Int = samples.getOrPut(res) { pool.load(context, res, 1) }
 
-    /**
-     * 一步棋落下后的完整反馈：木头声 + 按优先级挑一句播报。
-     * @param history 这步之前已经走过的着法（判断“第一次出车”等）
-     */
-    fun announceMove(move: Move, after: Position, history: List<Move>, outcome: Outcome) {
-        val color = Xq.colorOf(move.piece)
-        val type = Xq.typeOf(move.piece)
-        val givesCheck = Xq.inCheck(after.board, -color)
-        when {
-            outcome is Outcome.Win && outcome.reason == WinReason.CHECKMATE -> { capture(); say("mate", color) }
-            outcome is Outcome.Win && outcome.reason == WinReason.STALEMATE -> { move(); say("stalemate", color) }
-            givesCheck -> {
-                if (move.captured != 0) capture() else move()
-                // 同一方连续两手都在将军：第二次换一句更有气势的
-                val wasChecking = lastCheckBy == color && lastCheckPly == history.size - 2
-                say(if (wasChecking) "check2" else "check", color)
-                lastCheckBy = color
-                lastCheckPly = history.size
-            }
-            move.captured != 0 -> {
-                capture()
-                val key = when (Xq.typeOf(move.captured)) {
-                    Xq.ROOK -> "eat_rook"
-                    Xq.KNIGHT -> "eat_knight"
-                    Xq.CANNON -> "eat_cannon"
-                    Xq.BISHOP -> "eat_bishop"
-                    Xq.ADVISOR -> "eat_advisor"
-                    Xq.PAWN -> "eat_pawn"
-                    else -> null
-                }
-                if (key != null) say(key, color)
-            }
-            else -> {
-                move()
-                val firstOfType = history.none { it.piece == move.piece }
-                val key = when {
-                    type == Xq.CANNON && Xq.fileOf(move.to) == 4 && Xq.fileOf(move.from) != 4 &&
-                        history.none { it.piece == move.piece && Xq.fileOf(it.to) == 4 } -> "center_cannon"
-                    type == Xq.PAWN && crossedRiver(color, move) -> "cross_river"
-                    !firstOfType -> null
-                    type == Xq.ROOK -> "out_rook"
-                    type == Xq.KNIGHT -> "out_knight"
-                    type == Xq.CANNON -> "out_cannon"
-                    type == Xq.BISHOP -> "out_bishop"
-                    type == Xq.ADVISOR -> "out_advisor"
-                    type == Xq.PAWN -> "out_pawn"
-                    type == Xq.KING -> "king_move"
-                    else -> null
-                }
-                if (key != null) say(key, color)
-            }
+    /** 进入对局前把这个棋种的音效都解码好，第一步就不会没声 */
+    fun preload(game: Game) {
+        val voice = store.settings.voice
+        for (event in bank(game).values) {
+            if (voice) event.clips.forEach { sample(it) }
+            sample(event.foley)
         }
     }
 
-    private var lastCheckBy = 0
-    private var lastCheckPly = -10
+    private fun start(sampleId: Int, volume: Float) {
+        if (currentStream != 0) pool.stop(currentStream)
+        currentStream = pool.play(sampleId, volume, volume, 1, 0, 1f)
+    }
+
+    private fun playRes(res: Int, volume: Float = 1f) {
+        val id = sample(res)
+        if (id in loaded) start(id, volume) else pending[id] = SystemClock.uptimeMillis() to volume
+    }
+
+    private fun pick(game: Game, name: String): Int? {
+        val event = bank(game)[name] ?: return null
+        if (!store.settings.voice) return event.foley
+        val clips = event.clips
+        if (clips.size == 1) return clips[0]
+        val key = "${game.name}:$name"
+        val pool = clips.filter { it != lastPicked[key] }
+        // 主音效概率高一点，备选随机；同一事件不连续播同一条
+        val choice = if (clips[0] in pool && Random.nextFloat() < 0.45f) clips[0] else pool.random()
+        lastPicked[key] = choice
+        return choice
+    }
+
+    /** 播一个音效事件（事件名见 [SfxBank]） */
+    fun play(game: Game, name: String, delayMs: Long = 0) {
+        if (!store.settings.sound) return
+        val res = pick(game, name) ?: return
+        lastVoiceAt = SystemClock.uptimeMillis() + delayMs
+        if (delayMs <= 0) playRes(res) else handler.postDelayed({ playRes(res) }, delayMs)
+    }
+
+    /** 选子 / 取消：只播短拟音，刚喊过话就不打断 */
+    private fun tick(game: Game, name: String) {
+        if (!store.settings.sound) return
+        if (SystemClock.uptimeMillis() - lastVoiceAt < 900) return
+        val event = bank(game)[name] ?: return
+        playRes(event.foley, 0.8f)
+    }
+
+    fun select(game: Game = Game.XIANGQI) = tick(game, "select")
+    fun cancel(game: Game = Game.XIANGQI) = tick(game, "cancel_select")
+    fun error(game: Game = Game.XIANGQI) = play(game, "illegal")
+
+    /**
+     * 兼容旧调用：把以前的语音 key 映射到音效事件。[color] 已不再区分男女声，保留参数。
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun say(key: String, color: Int = Xq.RED, delayMs: Long = 0, game: Game = Game.XIANGQI) {
+        val event = when (key) {
+            "start" -> "game_start"
+            "restart" -> "restart"
+            "undo" -> "undo"
+            "resign" -> "resign"
+            "win", "red_win", "black_win", "solved", "lesson_done" -> "win"
+            "lose" -> "lose"
+            "draw" -> "draw"
+            "draw_offer" -> "draw_offer"
+            "illegal", "wrong" -> "illegal"
+            "blocked" -> "blocked"
+            "hint" -> "select"
+            "timeout" -> "timeout"
+            else -> return
+        }
+        play(game, event, delayMs)
+    }
+
+    /**
+     * 一步象棋落下后的音效（一步只播一条）。
+     * @param history 这步之前的着法
+     * @param byOpponent AI / 联机对方走的：普通走子有时改喊“对方走了”
+     */
+    fun announceMove(move: Move, after: Position, history: List<Move>, outcome: Outcome, byOpponent: Boolean = false) {
+        val color = Xq.colorOf(move.piece)
+        val type = Xq.typeOf(move.piece)
+        val g = Game.XIANGQI
+        // 上一步把我将住了，这步就是“应将”
+        val responding = history.isNotEmpty() && checkedColor == color
+        val givesCheck = Xq.inCheck(after.board, -color)
+        checkedColor = if (givesCheck) -color else 0
+        if (outcome is Outcome.Win && outcome.reason == WinReason.CHECKMATE) return play(g, "checkmate")
+        if (outcome is Outcome.Win && outcome.reason == WinReason.STALEMATE) return play(g, "stalemate")
+        if (givesCheck) {
+            if (checkers(after, color) >= 2) return play(g, "double_check")
+            if (type == Xq.CANNON && Random.nextBoolean()) return play(g, "move_cannon_fire")
+            return play(g, "check")
+        }
+        val previous = history.lastOrNull()
+        if (move.captured != 0) {
+            // 对方刚吃了我的子，我在同一格吃回同样的子：兑子
+            if (previous != null && previous.to == move.to && Xq.typeOf(previous.captured) == Xq.typeOf(move.captured)) {
+                return play(g, "exchange")
+            }
+            return play(
+                g,
+                when (type) {
+                    Xq.ROOK -> "capture_rook"
+                    Xq.CANNON -> "capture_cannon"
+                    Xq.KNIGHT -> "capture_horse"
+                    Xq.PAWN -> "capture_pawn"
+                    else -> "capture"
+                },
+            )
+        }
+        if (responding) return play(g, "respond_check")
+        if (type == Xq.PAWN && crossedRiver(color, move)) return play(g, "pawn_cross_river")
+        if (byOpponent && Random.nextFloat() < 0.4f) return play(g, "opponent_move")
+        play(
+            g,
+            when (type) {
+                Xq.KING -> "move_king"
+                Xq.ADVISOR -> "move_advisor"
+                Xq.BISHOP -> "move_elephant"
+                Xq.KNIGHT -> "move_horse"
+                Xq.ROOK -> "move_rook"
+                Xq.CANNON -> "move_cannon_setup"
+                Xq.PAWN -> "move_pawn"
+                else -> "place"
+            },
+        )
+    }
+
+    /** 被将军的一方（0 表示上一步没将军） */
+    private var checkedColor = 0
+
+    /** 走完这步后同时在将军的棋子数（>=2 为双将） */
+    private fun checkers(after: Position, mover: Int): Int {
+        val king = Xq.kingSquare(after.board, -mover)
+        if (king < 0) return 0
+        val buf = IntArray(128)
+        val n = Xq.pseudoMoves(after.board, mover, buf)
+        val from = HashSet<Int>()
+        for (i in 0 until n) if (Xq.moveTo(buf[i]) == king) from.add(Xq.moveFrom(buf[i]))
+        return from.size
+    }
 
     private fun crossedRiver(color: Int, move: Move): Boolean {
         val fromRank = Xq.rankOf(move.from)
         val toRank = Xq.rankOf(move.to)
         return if (color == Xq.RED) fromRank == 4 && toRank == 5 else fromRank == 5 && toRank == 4
+    }
+
+    /** 终局：[me] 为空（双人同屏）时统一喊“赢啦” */
+    fun announceEnd(game: Game, winner: Int?, me: Int?, delayMs: Long = 1400) {
+        val event = when {
+            winner == null || winner == 0 -> "draw"
+            me != null && winner != me -> "lose"
+            else -> "win"
+        }
+        play(game, event, delayMs)
     }
 
     fun release() {

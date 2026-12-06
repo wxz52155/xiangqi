@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 
 async function move(page: Page, from: string, to: string) {
@@ -67,23 +69,24 @@ test('drag a piece and face-to-face mode', async ({ page }) => {
   await page.screenshot({ path: 'test-results/chess-face.png' });
 });
 
-test('sound files for both games are served', async ({ page }) => {
+test('every clip in the sound bank is served and decodes', async ({ page }) => {
   await page.goto('/chess');
-  const missing = await page.evaluate(async () => {
-    const names = [
-      'piece_move', 'piece_capture', 'check', 'finish', 'error',
-      ...['check', 'mate', 'eat_rook', 'center_cannon', 'chess_castle', 'chess_promote', 'chess_en_passant',
-        'chess_eat_queen', 'chess_mate', 'chess_stalemate', 'chess_white_win', 'black_win', 'win', 'lose', 'draw']
-        .flatMap((key) => [`voice_${key}_m`, `voice_${key}_f`]),
-    ];
+  const source = readFileSync(join(dirname(test.info().config.configFile!), 'apps/web/src/lib/sfxBank.ts'), 'utf8');
+  const bank = JSON.parse(source.slice(source.indexOf('{'), source.lastIndexOf('}') + 1)) as Record<
+    string,
+    Record<string, { clips: string[]; foley: string }>
+  >;
+  const names = [...new Set(Object.values(bank).flatMap((events) => Object.values(events).flatMap((e) => [...e.clips, e.foley])))];
+  expect(names.length).toBeGreaterThan(100);
+  const bad = await page.evaluate(async (list) => {
     const ctx = new AudioContext();
-    const bad: string[] = [];
-    for (const name of names) {
-      const res = await fetch(`/sounds/${name}.mp3`);
-      if (!res.ok) { bad.push(`${name}: ${res.status}`); continue; }
-      try { await ctx.decodeAudioData(await res.arrayBuffer()); } catch { bad.push(`${name}: decode`); }
+    const failed: string[] = [];
+    for (const name of list) {
+      const res = await fetch(`/sounds/${name.slice(0, 2)}/${name}.mp3`);
+      if (!res.ok) { failed.push(`${name}: ${res.status}`); continue; }
+      try { await ctx.decodeAudioData(await res.arrayBuffer()); } catch { failed.push(`${name}: decode`); }
     }
-    return bad;
-  });
-  expect(missing).toEqual([]);
+    return failed;
+  }, names);
+  expect(bad).toEqual([]);
 });

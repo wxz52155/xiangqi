@@ -32,7 +32,7 @@ import { useEngineStore } from '../stores/engine';
 import { useGameStore, levelLabel, resultLabel } from '../stores/game';
 import { useSettingsStore } from '../stores/settings';
 import { formatDuration } from '../lib/format';
-import { preloadSounds, XIANGQI_VOICES } from '../lib/sounds';
+import { preloadSounds } from '../lib/sounds';
 import type { GameMode, Level } from '../types';
 
 type DialogAction = 'resign' | 'new' | null;
@@ -124,7 +124,7 @@ export function PlayPage() {
   const toastIdRef = useRef(0);
 
   useEffect(() => {
-    preloadSounds(XIANGQI_VOICES);
+    preloadSounds('xiangqi');
   }, []);
 
   // 走子错误、AI 状态和可重试故障统一显示在棋盘上方。

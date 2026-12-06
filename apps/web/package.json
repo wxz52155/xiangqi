@@ -7,7 +7,8 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit -p tsconfig.json && vite build && node ../../tools/postbuild.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:bridge": "vite build -c vite.bridge.config.ts"
   },
   "dependencies": {
     "@qilian/content": "workspace:*",

@@ -20,11 +20,21 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
-  webServer: {
-    command: 'node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173',
-    cwd: 'apps/web',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: true,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: 'node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173',
+      cwd: 'apps/web',
+      url: 'http://127.0.0.1:4173',
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+    // Android App 的隐藏网页组件（pnpm build:bridge 输出），用来测 App ↔ 网页互通
+    {
+      command: 'node node_modules/vite/bin/vite.js preview -c vite.bridge.config.ts --host 127.0.0.1 --port 4174',
+      cwd: 'apps/web',
+      url: 'http://127.0.0.1:4174/bridge.html',
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+  ],
 });

@@ -5,7 +5,7 @@ const sq = (ucci: string) => (Number(ucci[1]) * 9) + (ucci.charCodeAt(0) - 97);
 test('xiangqi two-player game plays move sounds and voices', async ({ page }) => {
   const requested: string[] = [];
   page.on('request', (req) => {
-    const match = /sounds\/([\w_]+)\.mp3/.exec(req.url());
+    const match = /sounds\/\w+\/([\w_]+)\.mp3/.exec(req.url());
     if (match) requested.push(match[1]!);
   });
   await page.goto('/play?setup=1');
@@ -16,5 +16,10 @@ test('xiangqi two-player game plays move sounds and voices', async ({ page }) =>
     await page.locator(`.board-hit[data-square="${sq(ucci.slice(0, 2))}"]`).click();
     await page.locator(`.board-hit[data-square="${sq(ucci.slice(2, 4))}"]`).click();
   }
-  await expect.poll(() => requested).toEqual(expect.arrayContaining(['piece_move', 'voice_center_cannon_m', 'voice_eat_pawn_m']));
+  // 炮平五：架炮；马8进7：马跳；炮吃中卒：炮吃子（炮打！）（每个事件在主音效和备选里随机挑一条）
+  await expect.poll(() => requested.some((n) => n.startsWith('xq_mix_cannon_setup'))).toBe(true);
+  await expect.poll(() => requested.some((n) => n.startsWith('xq_mix_horse'))).toBe(true);
+  await expect.poll(() => requested.some((n) => n.startsWith('xq_mix_capture_cannon'))).toBe(true);
+  // 一开局就有开局音效
+  expect(requested.some((n) => n.startsWith('xq_mix_game_start') || n.startsWith('xq_mix_start'))).toBe(true);
 });

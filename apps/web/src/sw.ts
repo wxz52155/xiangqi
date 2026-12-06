@@ -23,6 +23,21 @@ const productionBuild = manifest.some((entry) =>
   (typeof entry === 'string' ? entry : entry.url).endsWith('index.html'),
 );
 
+// 音效包（5MB+）不预缓存：第一次播放时下载，之后从缓存读，离线也能响
+const SOUND_CACHE = 'nanpo-sounds-v1';
+registerRoute(
+  ({ url, request }) =>
+    request.method === 'GET' && url.origin === self.location.origin && url.pathname.startsWith(`${basePath}sounds/`),
+  async ({ request }) => {
+    const cache = await caches.open(SOUND_CACHE);
+    const cached = await cache.match(request, { ignoreSearch: true });
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response.ok) await cache.put(request, response.clone());
+    return response;
+  },
+);
+
 if (productionBuild) {
   const navigationHandler = createHandlerBoundToURL(`${basePath}index.html`);
   registerRoute(new NavigationRoute(navigationHandler));
@@ -84,7 +99,7 @@ self.addEventListener('activate', (event) => {
     (async () => {
       const cacheNames = await caches.keys();
       await Promise.all(
-        cacheNames.filter((name) => name.startsWith('qilian-engine-')).map((name) => caches.delete(name)),
+        cacheNames.filter((name) => name.startsWith('qilian-engine-') || name === 'nanpo-sounds-v0').map((name) => caches.delete(name)),
       );
     })(),
   );

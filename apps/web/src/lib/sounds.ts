@@ -1,17 +1,29 @@
-import type { Color } from '@qilian/xiangqi';
+import { generatePseudoMoves, getKingSquare, type Color, type Position } from '@qilian/xiangqi';
 import { useSettingsStore } from '../stores/settings';
+import { SFX_BANK } from './sfxBank';
 
 /**
- * 音效与语音播报（和电视版共用同一套声音）：
- * - 木质落子 / 吃子 / 将军 / 终局音
- * - 语音由 tools/tv-voices/generate.py 用 Kokoro（Apache-2.0）合成，先手方男声、后手方女声
- * 文件在 public/sounds/*.mp3，按需加载并缓存解码结果。
+ * 音效：用户提供的「棋类搞笑音效合集」（喜剧拟音 + 中文喊话）。
+ * - 每个事件有主音效和 1~2 条备选，随机挑一条，同一事件不连续重复；
+ * - 设置里关掉「语音」时改播同事件的纯拟音；
+ * 文件在 public/sounds/{xq,ch}/，事件表见 lib/sfxBank.ts（tools/sfx/build_bank.py 生成）。
  */
 
-export type SfxName = 'piece_move' | 'piece_capture' | 'piece_select' | 'check' | 'finish' | 'error';
+export type SfxGame = 'xiangqi' | 'chess';
+type Bank = typeof SFX_BANK;
+export type XiangqiEvent = keyof Bank['xiangqi'];
+export type ChessEvent = keyof Bank['chess'];
+type Entry = { clips: readonly string[]; foley: string };
 
 let audioContext: AudioContext | null = null;
 const buffers = new Map<string, Promise<AudioBuffer | null>>();
+const lastPicked = new Map<string, string>();
+let lastPlayAt = 0;
+let current: AudioBufferSourceNode | null = null;
+
+function entryOf(game: SfxGame, event: string): Entry | undefined {
+  return (SFX_BANK[game] as unknown as Record<string, Entry>)[event];
+}
 
 function context(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -29,7 +41,7 @@ function load(name: string): Promise<AudioBuffer | null> {
       const ctx = context();
       if (!ctx) return null;
       try {
-        const response = await fetch(`${import.meta.env.BASE_URL}sounds/${name}.mp3`);
+        const response = await fetch(`${import.meta.env.BASE_URL}sounds/${name.slice(0, 2)}/${name}.mp3`);
         if (!response.ok) return null;
         return await ctx.decodeAudioData(await response.arrayBuffer());
       } catch {
@@ -41,47 +53,73 @@ function load(name: string): Promise<AudioBuffer | null> {
   return cached;
 }
 
-function playBuffer(name: string, volume: number, delayMs = 0): void {
+function playFile(name: string, delayMs = 0, volume = 1): void {
   void load(name).then((buffer) => {
     const ctx = context();
     if (!buffer || !ctx) return;
+    // 一次只播一条：新的喊话盖过上一条，避免两句话叠在一起听不清
+    try {
+      current?.stop();
+    } catch {
+      // ignore
+    }
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
     gain.gain.value = volume;
     source.buffer = buffer;
     source.connect(gain).connect(ctx.destination);
     source.start(ctx.currentTime + delayMs / 1000);
+    current = source;
   });
 }
 
-/** 进入对局页时预加载常用声音，第一步就不会卡 */
-export function preloadSounds(voiceKeys: string[] = []): void {
+function pick(game: SfxGame, event: string): string | null {
+  const entry = entryOf(game, event);
+  if (!entry) return null;
+  if (!useSettingsStore.getState().voice) return entry.foley;
+  const clips = entry.clips;
+  if (clips.length === 1) return clips[0]!;
+  const key = `${game}:${event}`;
+  // 主音效概率高一点，备选随机；同一事件不连续播同一条
+  const pool = clips.filter((clip) => clip !== lastPicked.get(key));
+  const choice =
+    pool.includes(clips[0]!) && Math.random() < 0.45 ? clips[0]! : pool[Math.floor(Math.random() * pool.length)]!;
+  lastPicked.set(key, choice);
+  return choice;
+}
+
+/** 播放一个音效事件 */
+export function playEvent(game: SfxGame, event: XiangqiEvent | ChessEvent, delayMs = 0): void {
+  if (!useSettingsStore.getState().sound) return;
+  const name = pick(game, event);
+  if (!name) return;
+  lastPlayAt = Date.now() + delayMs;
+  playFile(name, delayMs);
+}
+
+/** 选子 / 取消这类高频操作只播短拟音，不喊话 */
+export function playTick(game: SfxGame, event: 'select' | 'cancel_select'): void {
+  if (!useSettingsStore.getState().sound) return;
+  // 刚播过喊话就别打断它
+  if (Date.now() - lastPlayAt < 900) return;
+  const entry = entryOf(game, event);
+  if (entry) playFile(entry.foley, 0, 0.8);
+}
+
+/** 进入对局页时预加载常用音效，第一步就不会卡 */
+export function preloadSounds(game: SfxGame): void {
   const settings = useSettingsStore.getState();
   if (!settings.sound) return;
-  for (const name of ['piece_move', 'piece_capture', 'piece_select', 'check', 'finish', 'error']) void load(name);
-  if (settings.voice) {
-    for (const key of voiceKeys) {
-      void load(`voice_${key}_m`);
-      void load(`voice_${key}_f`);
-    }
+  const common =
+    game === 'xiangqi'
+      ? ['move_horse', 'move_rook', 'move_pawn', 'move_cannon_setup', 'capture', 'check', 'select', 'opponent_move', 'game_start']
+      : ['move_pawn', 'move_knight', 'move_bishop', 'capture', 'check', 'select', 'opponent_move', 'game_start'];
+  for (const event of common) {
+    const entry = entryOf(game, event);
+    if (!entry) continue;
+    if (settings.voice) entry.clips.forEach((clip) => void load(clip));
+    void load(entry.foley);
   }
-}
-
-export function sfx(name: SfxName, volume = 0.9): void {
-  if (!useSettingsStore.getState().sound) return;
-  playBuffer(name, volume);
-}
-
-/** 播一句语音。first=true 用男声（红方/白方），否则女声；稍微延后，落在木头声之后 */
-let lastVoiceAt = 0;
-export function say(key: string, first = true, delayMs = 130): void {
-  const settings = useSettingsStore.getState();
-  if (!settings.sound || !settings.voice) return;
-  // 两句话挤在一起会听不清，间隔太近的只保留第一句
-  const now = Date.now();
-  if (now - lastVoiceAt < 400) return;
-  lastVoiceAt = now;
-  playBuffer(`voice_${key}_${first ? 'm' : 'f'}`, 1, delayMs);
 }
 
 export function vibrateMove(kind: 'move' | 'capture' | 'check' | 'error'): void {
@@ -94,14 +132,7 @@ export function vibrateMove(kind: 'move' | 'capture' | 'check' | 'error'): void 
   }
 }
 
-// ===== 中国象棋播报 =====
-
-export const XIANGQI_VOICES = [
-  'check', 'check2', 'mate', 'stalemate',
-  'eat_rook', 'eat_knight', 'eat_cannon', 'eat_bishop', 'eat_advisor', 'eat_pawn',
-  'out_rook', 'out_knight', 'center_cannon', 'out_cannon', 'out_bishop', 'out_advisor', 'out_pawn',
-  'cross_river', 'king_move', 'start', 'win', 'lose', 'draw', 'red_win', 'black_win', 'resign', 'undo',
-];
+// ===== 中国象棋 =====
 
 export interface XiangqiMoveInfo {
   color: Color;
@@ -112,104 +143,107 @@ export interface XiangqiMoveInfo {
   givesCheck: boolean;
 }
 
-const EAT_KEY: Record<string, string> = {
-  R: 'eat_rook',
-  N: 'eat_knight',
-  C: 'eat_cannon',
-  B: 'eat_bishop',
-  A: 'eat_advisor',
-  P: 'eat_pawn',
-};
-
-const OUT_KEY: Record<string, string> = {
-  R: 'out_rook',
-  N: 'out_knight',
-  C: 'out_cannon',
-  B: 'out_bishop',
-  A: 'out_advisor',
-  P: 'out_pawn',
-  K: 'king_move',
-};
-
-const fileOf = (square: number) => square % 9;
 const rankOf = (square: number) => Math.floor(square / 9);
+const fileOf = (square: number) => square % 9;
 
 function crossedRiver(color: Color, from: number, to: number): boolean {
   return color === 'r' ? rankOf(from) <= 4 && rankOf(to) >= 5 : rankOf(from) >= 5 && rankOf(to) <= 4;
 }
 
+/** 走完这步后，有几枚棋子同时在将对方（>=2 为双将） */
+export function countCheckers(position: Position, mover: Color): number {
+  const king = getKingSquare(position.board, mover === 'r' ? 'b' : 'r');
+  if (king === null) return 0;
+  return new Set(generatePseudoMoves(position, mover).filter((m) => m.to === king).map((m) => m.from)).size;
+}
+
 /**
- * 一步象棋落下后的声音：木头声 + 按优先级挑一句播报。
- * @param history 这步之前的着法（判断“第一次出车”“连续将军”等）
- * @param end 这步之后的终局情况（没结束传 null）
+ * 走不了的原因是不是“蹩马腿 / 塞象眼”：几何上是马、象的走法，但中间被挡住。
+ * 用于把“这步不行”换成“卡住了”。
+ */
+export function isBlockedLeg(position: Position, from: number, to: number): boolean {
+  const piece = position.board[from];
+  if (!piece || (piece.type !== 'N' && piece.type !== 'B')) return false;
+  const df = fileOf(to) - fileOf(from);
+  const dr = rankOf(to) - rankOf(from);
+  if (piece.type === 'N') {
+    const isL = (Math.abs(df) === 1 && Math.abs(dr) === 2) || (Math.abs(df) === 2 && Math.abs(dr) === 1);
+    if (!isL) return false;
+    const leg = Math.abs(df) === 2 ? from + Math.sign(df) : from + 9 * Math.sign(dr);
+    return position.board[leg] !== null;
+  }
+  if (Math.abs(df) !== 2 || Math.abs(dr) !== 2) return false;
+  const eye = from + Math.sign(df) + 9 * Math.sign(dr);
+  return position.board[eye] !== null;
+}
+
+const XQ_MOVE: Record<string, XiangqiEvent> = {
+  K: 'move_king',
+  A: 'move_advisor',
+  B: 'move_elephant',
+  N: 'move_horse',
+  R: 'move_rook',
+  C: 'move_cannon_setup',
+  P: 'move_pawn',
+};
+
+const XQ_CAPTURE: Record<string, XiangqiEvent> = {
+  R: 'capture_rook',
+  C: 'capture_cannon',
+  N: 'capture_horse',
+  P: 'capture_pawn',
+};
+
+/**
+ * 一步象棋落下后的音效（一步只播一条）。
+ * @param history 这步之前的着法
+ * @param end 这步之后的终局（没结束传 null）
+ * @param options.byOpponent 对手（AI / 联机对方）走的：普通走子有时改喊“对方走了 / 轮到你啦”
+ * @param options.checkers 这步之后将军的棋子数（>=2 为双将）
  */
 export function announceXiangqiMove(
   move: XiangqiMoveInfo,
   history: readonly XiangqiMoveInfo[],
   end: { winner: Color | null; reason: string } | null,
+  options: { byOpponent?: boolean; checkers?: number } = {},
 ): void {
-  const first = move.color === 'r';
-  if (end?.reason === 'checkmate') {
-    sfx('piece_capture');
-    sfx('check', 0.7);
-    say('mate', first);
-    vibrateMove('check');
-    return;
-  }
-  if (end?.reason === 'stalemate') {
-    sfx('piece_move');
-    say('stalemate', first);
-    return;
-  }
+  vibrateMove(move.givesCheck ? 'check' : move.capturedType ? 'capture' : 'move');
+  if (end?.reason === 'checkmate') return playEvent('xiangqi', 'checkmate');
+  if (end?.reason === 'stalemate') return playEvent('xiangqi', 'stalemate');
   if (move.givesCheck) {
-    sfx(move.capturedType ? 'piece_capture' : 'piece_move');
-    sfx('check', 0.6);
-    const previousOwn = history[history.length - 2];
-    say(previousOwn?.color === move.color && previousOwn.givesCheck ? 'check2' : 'check', first);
-    vibrateMove('check');
-    return;
+    if ((options.checkers ?? 1) >= 2) return playEvent('xiangqi', 'double_check');
+    // 炮将军时有时喊“开炮！/ 隔山打牛！”
+    if (move.pieceType === 'C' && Math.random() < 0.5) return playEvent('xiangqi', 'move_cannon_fire');
+    return playEvent('xiangqi', 'check');
   }
+  const previous = history[history.length - 1];
   if (move.capturedType) {
-    sfx('piece_capture');
-    const key = EAT_KEY[move.capturedType];
-    if (key) say(key, first);
-    vibrateMove('capture');
-    return;
+    // 对方刚吃了我的子，我在同一格吃回同样的子：兑子
+    if (previous && previous.to === move.to && previous.capturedType === move.capturedType) {
+      return playEvent('xiangqi', 'exchange');
+    }
+    return playEvent('xiangqi', XQ_CAPTURE[move.pieceType] ?? 'capture');
   }
-  sfx('piece_move');
-  vibrateMove('move');
-  const type = move.pieceType;
-  const sameType = history.filter((item) => item.color === move.color && item.pieceType === type);
-  if (type === 'C' && fileOf(move.to) === 4 && fileOf(move.from) !== 4 && !sameType.some((item) => fileOf(item.to) === 4)) {
-    say('center_cannon', first);
-  } else if (type === 'P' && crossedRiver(move.color, move.from, move.to)) {
-    say('cross_river', first);
-  } else if (sameType.length === 0 && OUT_KEY[type]) {
-    say(OUT_KEY[type]!, first);
+  if (previous?.givesCheck && previous.color !== move.color) return playEvent('xiangqi', 'respond_check');
+  if (move.pieceType === 'P' && crossedRiver(move.color, move.from, move.to)) {
+    return playEvent('xiangqi', 'pawn_cross_river');
   }
+  if (options.byOpponent && Math.random() < 0.4) return playEvent('xiangqi', 'opponent_move');
+  playEvent('xiangqi', XQ_MOVE[move.pieceType] ?? 'place');
 }
 
-/** 终局语音：vsAi 时按“我”的胜负播，双人对战按红黑播 */
-export function announceXiangqiEnd(
-  end: { winner: Color | null; reason: string },
-  options: { me?: Color; delayMs?: number } = {},
+/** 终局：有“我”时按胜负喊，双人同屏统一喊“赢啦” */
+export function announceEnd(
+  game: SfxGame,
+  end: { winner: string | null; reason: string },
+  options: { me?: string; delayMs?: number } = {},
 ): void {
-  const delay = options.delayMs ?? 1100;
-  window.setTimeout(() => {
-    sfx('finish', 0.8);
-    if (!end.winner) say('draw', true, 200);
-    else if (options.me) say(end.winner === options.me ? 'win' : 'lose', options.me === 'r', 200);
-    else say(end.winner === 'r' ? 'red_win' : 'black_win', end.winner === 'r', 200);
-  }, delay);
+  const delay = options.delayMs ?? 1400;
+  const event: XiangqiEvent = !end.winner ? 'draw' : options.me && end.winner !== options.me ? 'lose' : 'win';
+  playEvent(game, event, delay);
 }
 
-// ===== 国际象棋播报 =====
-
-export const CHESS_VOICES = [
-  'check', 'check2', 'chess_mate', 'chess_stalemate', 'chess_castle', 'chess_promote', 'chess_en_passant',
-  'chess_eat_queen', 'chess_eat_rook', 'eat_knight', 'eat_bishop', 'eat_pawn', 'chess_queen_out',
-  'win', 'lose', 'draw', 'chess_white_win', 'black_win', 'resign',
-];
+// ===== 国际象棋 =====
 
 export interface ChessMoveInfo {
   color: 'w' | 'b';
@@ -220,77 +254,30 @@ export interface ChessMoveInfo {
   san: string;
 }
 
-const CHESS_EAT_KEY: Record<string, string> = {
-  q: 'chess_eat_queen',
-  r: 'chess_eat_rook',
-  n: 'eat_knight',
-  b: 'eat_bishop',
-  p: 'eat_pawn',
+const CH_MOVE: Record<string, ChessEvent> = {
+  k: 'move_king',
+  q: 'move_queen',
+  r: 'move_rook',
+  b: 'move_bishop',
+  n: 'move_knight',
+  p: 'move_pawn',
 };
 
-export function announceChessMove(move: ChessMoveInfo, history: readonly ChessMoveInfo[], ended: 'mate' | 'stalemate' | null): void {
-  const first = move.color === 'w';
-  const check = move.san.includes('+') || move.san.includes('#');
-  if (ended === 'mate') {
-    sfx('piece_capture');
-    sfx('check', 0.7);
-    say('chess_mate', first);
-    vibrateMove('check');
-    return;
-  }
-  if (ended === 'stalemate') {
-    sfx('piece_move');
-    say('chess_stalemate', first);
-    return;
-  }
-  if (check) {
-    sfx(move.captured ? 'piece_capture' : 'piece_move');
-    sfx('check', 0.6);
-    const previousOwn = history[history.length - 2];
-    const ownCheckBefore = previousOwn && (previousOwn.san.includes('+') || previousOwn.san.includes('#'));
-    say(ownCheckBefore ? 'check2' : 'check', first);
-    vibrateMove('check');
-    return;
-  }
-  if (move.promotion) {
-    sfx(move.captured ? 'piece_capture' : 'piece_move');
-    say('chess_promote', first);
-    return;
-  }
-  if (move.flags.includes('k') || move.flags.includes('q')) {
-    sfx('piece_move');
-    window.setTimeout(() => sfx('piece_move', 0.7), 140);
-    say('chess_castle', first, 260);
-    return;
-  }
-  if (move.flags.includes('e')) {
-    sfx('piece_capture');
-    say('chess_en_passant', first);
-    return;
-  }
-  if (move.captured) {
-    sfx('piece_capture');
-    const key = CHESS_EAT_KEY[move.captured];
-    if (key) say(key, first);
-    vibrateMove('capture');
-    return;
-  }
-  sfx('piece_move');
-  vibrateMove('move');
-  if (move.piece === 'q' && !history.some((item) => item.color === move.color && item.piece === 'q')) {
-    say('chess_queen_out', first);
-  }
-}
-
-export function announceChessEnd(
-  result: { winner: 'w' | 'b' | null; reason: string },
-  options: { me?: 'w' | 'b'; delayMs?: number } = {},
+export function announceChessMove(
+  move: ChessMoveInfo,
+  ended: 'mate' | 'stalemate' | null,
+  options: { byOpponent?: boolean } = {},
 ): void {
-  const delay = options.delayMs ?? 1100;
-  window.setTimeout(() => {
-    sfx('finish', 0.8);
-    if (!result.winner) say('draw', true, 200);
-    else if (options.me) say(result.winner === options.me ? 'win' : 'lose', options.me === 'w', 200);
-    else say(result.winner === 'w' ? 'chess_white_win' : 'black_win', result.winner === 'w', 200);
-  }, delay);
+  const check = move.san.includes('+') || move.san.includes('#');
+  vibrateMove(check ? 'check' : move.captured ? 'capture' : 'move');
+  if (ended === 'mate') return playEvent('chess', 'checkmate');
+  if (ended === 'stalemate') return playEvent('chess', 'stalemate');
+  if (check) return playEvent('chess', 'check');
+  if (move.promotion) return playEvent('chess', move.promotion === 'q' ? 'promote_queen' : 'promote_other');
+  if (move.flags.includes('k')) return playEvent('chess', 'castle_kingside');
+  if (move.flags.includes('q')) return playEvent('chess', 'castle_queenside');
+  if (move.flags.includes('e')) return playEvent('chess', 'en_passant');
+  if (move.captured) return playEvent('chess', 'capture');
+  if (options.byOpponent && Math.random() < 0.4) return playEvent('chess', 'opponent_move');
+  playEvent('chess', CH_MOVE[move.piece] ?? 'place');
 }
