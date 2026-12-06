@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { HomePage } from './pages/HomePage';
@@ -25,6 +25,14 @@ import { useGameStore } from './stores/game';
 
 // 联机页带着 WebRTC/MQTT 信令库，按需加载，不拖慢其它页面
 const OnlinePage = lazy(() => import('./pages/OnlinePage').then((m) => ({ default: m.OnlinePage })));
+
+const ChessPage = lazy(() => import('./pages/ChessPage').then((m) => ({ default: m.ChessPage })));
+const ChessHistoryPage = lazy(() => import('./pages/ChessHistoryPage').then((m) => ({ default: m.ChessHistoryPage })));
+const ChessReviewPage = lazy(() => import('./pages/ChessHistoryPage').then((m) => ({ default: m.ChessReviewPage })));
+
+function lazyPage(node: ReactNode) {
+  return <Suspense fallback={<div className="page muted">正在加载…</div>}>{node}</Suspense>;
+}
 
 function ScrollToTop() {
   const location = useLocation();
@@ -70,6 +78,9 @@ export default function App() {
               </Suspense>
             )}
           />
+          <Route path="chess" element={lazyPage(<ChessPage />)} />
+          <Route path="chess/history" element={lazyPage(<ChessHistoryPage />)} />
+          <Route path="chess/review/:id" element={lazyPage(<ChessReviewPage />)} />
           <Route path="endgames" element={<CustomEndgameListPage />} />
           <Route path="endgames/edit" element={<CustomEndgameEditorPage />} />
           <Route path="local" element={<LocalGamesPage />} />

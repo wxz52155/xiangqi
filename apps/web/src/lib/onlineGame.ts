@@ -9,6 +9,10 @@ import {
   type Color,
   type Position,
 } from '@qilian/xiangqi';
+import { boardEnd, replayChess, tryMove, uciOf, type PromotionPiece } from './chess/rules';
+
+/** 联机棋种。颜色统一用 r/b 表示“先走的一方/后走的一方”，国际象棋里 r 就是白方 */
+export type OnlineVariant = 'xiangqi' | 'chess';
 
 /** 联机对局的终局原因 */
 export type OnlineEndReason =
@@ -18,7 +22,9 @@ export type OnlineEndReason =
   | 'draw-agreed'
   | 'repetition'
   | 'no-capture'
-  | 'bare-kings';
+  | 'bare-kings'
+  | 'fifty-move'
+  | 'insufficient';
 
 export interface OnlineResult {
   /** null 表示和棋 */
@@ -32,6 +38,8 @@ export interface OnlineResult {
  * 断线重连时双方交换快照，seq 大的一方为准，相同则以房主为准。
  */
 export interface OnlineGame {
+  /** 旧版本没有这个字段，视为中国象棋 */
+  variant?: OnlineVariant;
   startFen: string;
   hostColor: Color;
   moves: string[];
@@ -49,8 +57,25 @@ export interface ReplayState {
   givesCheck: boolean;
 }
 
-export function newOnlineGame(hostColor: Color, round = 1, seq = 0): OnlineGame {
+export function variantOf(game: Pick<OnlineGame, 'variant'>): OnlineVariant {
+  return game.variant === 'chess' ? 'chess' : 'xiangqi';
+}
+
+export function newOnlineGame(hostColor: Color, round = 1, seq = 0, variant: OnlineVariant = 'xiangqi'): OnlineGame {
+  if (variant === 'chess') {
+    return { variant, startFen: 'startpos', hostColor, moves: [], notations: [], seq, round, result: null };
+  }
   return { startFen: START_FEN, hostColor, moves: [], notations: [], seq, round, result: null };
+}
+
+/** 国际象棋：r/b 与 w/b 互换 */
+export const toChessColor = (color: Color): 'w' | 'b' => (color === 'r' ? 'w' : 'b');
+export const fromChessColor = (color: 'w' | 'b'): Color => (color === 'w' ? 'r' : 'b');
+
+/** 当前轮到哪一方（r 先手 / b 后手） */
+export function turnOf(game: OnlineGame): Color {
+  if (variantOf(game) === 'chess') return fromChessColor(replayChess(game.moves).chess.turn());
+  return replay(game).position.turn;
 }
 
 export function colorOf(game: OnlineGame, isHost: boolean): Color {
@@ -83,7 +108,8 @@ export function isValidGame(value: unknown): value is OnlineGame {
   if (!Array.isArray(game.moves) || !Array.isArray(game.notations)) return false;
   if (typeof game.seq !== 'number' || typeof game.round !== 'number') return false;
   try {
-    replay(game);
+    if (variantOf(game) === 'chess') replayChess(game.moves);
+    else replay(game);
     return true;
   } catch {
     return false;
@@ -100,6 +126,47 @@ function boardResult(state: ReplayState): OnlineResult | null {
 export type MoveOutcome =
   | { ok: true; game: OnlineGame; notation: string; captured: boolean; givesCheck: boolean }
   | { ok: false; message: string };
+
+/** 用 UCI/UCCI 字符串走一步，两种棋通用 */
+export function playUci(game: OnlineGame, uci: string): MoveOutcome {
+  if (variantOf(game) === 'xiangqi') {
+    const parsed = parseUcci(uci);
+    if (!parsed) return { ok: false, message: '着法格式不对' };
+    return playMove(game, parsed.from, parsed.to);
+  }
+  if (game.result) return { ok: false, message: '对局已经结束' };
+  const { chess } = replayChess(game.moves);
+  const move = tryMove(chess, uci.slice(0, 2), uci.slice(2, 4), (uci[4] as PromotionPiece | undefined) ?? undefined);
+  if (!move) return { ok: false, message: '这步棋不能走' };
+  const end = boardEnd(chess);
+  return {
+    ok: true,
+    notation: move.san,
+    captured: Boolean(move.captured),
+    givesCheck: chess.inCheck(),
+    game: {
+      ...game,
+      moves: [...game.moves, uciOf(move)],
+      notations: [...game.notations, move.san],
+      seq: game.seq + 1,
+      result: end ? { winner: end.winner ? fromChessColor(end.winner) : null, reason: end.reason } : null,
+    },
+  };
+}
+
+/** 最后一步的提示音类型 */
+export function lastMoveCue(game: OnlineGame): 'move' | 'capture' | 'check' {
+  if (game.moves.length === 0) return 'move';
+  if (variantOf(game) === 'chess') {
+    const { chess, history } = replayChess(game.moves);
+    if (chess.inCheck()) return 'check';
+    return history[history.length - 1]?.captured ? 'capture' : 'move';
+  }
+  const after = replay(game);
+  if (after.givesCheck) return 'check';
+  const before = replay({ startFen: game.startFen, moves: game.moves.slice(0, -1) });
+  return after.lastMove && before.position.board[after.lastMove.to] ? 'capture' : 'move';
+}
 
 /** 在快照上走一步，返回新快照（不修改原对象） */
 export function playMove(game: OnlineGame, from: number, to: number): MoveOutcome {
@@ -136,7 +203,7 @@ export function playMove(game: OnlineGame, from: number, to: number): MoveOutcom
  */
 export function undoCount(game: OnlineGame, requester: Color): number {
   if (game.result) return 0;
-  const turn = replay(game).position.turn;
+  const turn = turnOf(game);
   const count = turn === requester ? 2 : 1;
   return game.moves.length >= count ? count : 0;
 }
@@ -157,7 +224,7 @@ export function finish(game: OnlineGame, result: OnlineResult): OnlineGame {
 
 /** 再来一局：房主换颜色，红方先走 */
 export function rematch(game: OnlineGame): OnlineGame {
-  return newOnlineGame(opposite(game.hostColor), game.round + 1, game.seq + 1);
+  return newOnlineGame(opposite(game.hostColor), game.round + 1, game.seq + 1, variantOf(game));
 }
 
 /** 断线重连时合并双方快照 */
@@ -167,15 +234,17 @@ export function mergeGames(mine: OnlineGame, theirs: OnlineGame, iAmHost: boolea
   return iAmHost ? mine : theirs;
 }
 
-export function resultText(result: OnlineResult, myColor: Color): string {
+export function resultText(result: OnlineResult, myColor: Color, variant: OnlineVariant = 'xiangqi'): string {
   const reasons: Record<OnlineEndReason, string> = {
-    checkmate: '绝杀',
-    stalemate: '困毙',
+    checkmate: variant === 'chess' ? '将死' : '绝杀',
+    stalemate: variant === 'chess' ? '逼和' : '困毙',
     resign: '认输',
     'draw-agreed': '双方同意和棋',
     repetition: '重复局面判和',
     'no-capture': '六十回合无吃子判和',
     'bare-kings': '只剩将帅判和',
+    'fifty-move': '五十回合规则判和',
+    insufficient: '子力不足判和',
   };
   if (!result.winner) return `和棋 · ${reasons[result.reason]}`;
   const won = result.winner === myColor;

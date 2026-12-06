@@ -48,6 +48,21 @@ const staticPages: Record<string, PageSeo> = {
     breadcrumbs: [{ name: '棋练', path: '/' }],
     keywords: ['中国象棋在线下棋', '象棋人机对战', '象棋双人同屏', 'AI 象棋'],
   },
+  '/chess': {
+    title: '国际象棋在线对弈 · Stockfish 人机、双人同屏与联机 | 棋练',
+    description:
+      '免费在线下国际象棋：四档 Stockfish AI、双人同屏、平板面对面和联机码直连对战，棋谱自动保存，可逐步复盘并导出 PGN。',
+    robots: INDEXABLE,
+    schemaType: 'WebPage',
+    breadcrumbs: [{ name: '棋练', path: '/' }],
+    keywords: ['国际象棋', '在线国际象棋', 'Stockfish', '国际象棋人机', '国际象棋双人'],
+  },
+  '/chess/history': {
+    title: '国际象棋棋谱与复盘 | 棋练',
+    description: '查看保存在本机的国际象棋对局，逐步回放并复制 PGN 棋谱。',
+    robots: PRIVATE,
+    schemaType: 'CollectionPage',
+  },
   '/online': {
     title: '中国象棋联机对战 · 联机码直连双人对弈 | 棋练',
     description:

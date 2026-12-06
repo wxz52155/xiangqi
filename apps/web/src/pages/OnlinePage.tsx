@@ -3,6 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Copy, Flag, Handshake, Link2, LogOut, RotateCcw, Users, Wifi, WifiOff } from 'lucide-react';
 import { generateLegalMoves, opposite, type Color } from '@qilian/xiangqi';
 import { Board } from '../components/Board';
+import { ChessBoardView } from '../components/ChessBoardView';
+import { checkedKingSquare, replayChess, type PromotionPiece } from '../lib/chess/rules';
+import { saveChessRecord } from '../lib/chess/history';
 import { Dialog } from '../components/Dialog';
 import { copyText } from '../lib/clipboard';
 import { playCue, vibrate } from '../lib/feedback';
@@ -14,6 +17,12 @@ import {
   makeRoomCode,
   mergeGames,
   newOnlineGame,
+  fromChessColor,
+  lastMoveCue,
+  playUci,
+  toChessColor,
+  variantOf,
+  type OnlineVariant,
   normalizeCode,
   playMove,
   rematch,
@@ -61,7 +70,11 @@ function saveSession(session: SavedSession | null): void {
   }
 }
 
-const COLOR_NAME: Record<Color, string> = { r: '红方', b: '黑方' };
+const COLOR_NAMES: Record<OnlineVariant, Record<Color, string>> = {
+  xiangqi: { r: '红方', b: '黑方' },
+  chess: { r: '白方', b: '黑方' },
+};
+const VARIANT_NAME: Record<OnlineVariant, string> = { xiangqi: '中国象棋', chess: '国际象棋' };
 const ASK_TEXT: Record<AskKind, string> = { undo: '悔棋', draw: '和棋', rematch: '再来一局' };
 const EMOTES = ['👍 好棋！', '😅 手滑了', '⏳ 让我想想', '😎 看招', '🤝 下得不错'];
 
@@ -87,17 +100,27 @@ export function OnlinePage() {
     if (params.has('code')) setParams({}, { replace: true });
   }, [params, setParams]);
 
-  if (!session) return <OnlineLobby initialCode={linkCode} onStart={start} />;
+  if (!session) return <OnlineLobby initialCode={linkCode} initialVariant={params.get('game') === 'chess' ? 'chess' : 'xiangqi'} onStart={start} />;
   return <OnlineRoom key={`${session.role}-${session.code}`} session={session} onLeave={leave} />;
 }
 
-function OnlineLobby({ initialCode, onStart }: { initialCode: string; onStart: (session: SavedSession) => void }) {
+function OnlineLobby({
+  initialCode,
+  initialVariant,
+  onStart,
+}: {
+  initialCode: string;
+  initialVariant: OnlineVariant;
+  onStart: (session: SavedSession) => void;
+}) {
   const [pick, setPick] = useState<'r' | 'b' | 'random'>('r');
+  const [variant, setVariant] = useState<OnlineVariant>(initialVariant);
+  const names = COLOR_NAMES[variant];
   const [code, setCode] = useState(initialCode);
 
   const create = () => {
     const hostColor: Color = pick === 'random' ? (Math.random() < 0.5 ? 'r' : 'b') : pick;
-    onStart({ code: makeRoomCode(), role: 'host', game: newOnlineGame(hostColor) });
+    onStart({ code: makeRoomCode(), role: 'host', game: newOnlineGame(hostColor, 1, 0, variant) });
   };
 
   const join = () => {
@@ -123,13 +146,34 @@ function OnlineLobby({ initialCode, onStart }: { initialCode: string; onStart: (
         <section className="panel online-card">
           <h2>创建房间</h2>
           <div className="field">
+            <span className="field-label">下什么棋</span>
+            <div className="segmented">
+              <button
+                type="button"
+                className={variant === 'xiangqi' ? 'is-selected' : ''}
+                onClick={() => setVariant('xiangqi')}
+                data-testid="online-variant-xiangqi"
+              >
+                中国象棋
+              </button>
+              <button
+                type="button"
+                className={variant === 'chess' ? 'is-selected' : ''}
+                onClick={() => setVariant('chess')}
+                data-testid="online-variant-chess"
+              >
+                国际象棋
+              </button>
+            </div>
+          </div>
+          <div className="field">
             <span className="field-label">我执</span>
             <div className="segmented">
               <button type="button" className={pick === 'r' ? 'is-selected' : ''} onClick={() => setPick('r')}>
-                红方（先走）
+                {names.r}（先走）
               </button>
               <button type="button" className={pick === 'b' ? 'is-selected' : ''} onClick={() => setPick('b')}>
-                黑方
+                {names.b}
               </button>
               <button type="button" className={pick === 'random' ? 'is-selected' : ''} onClick={() => setPick('random')}>
                 随机
@@ -183,7 +227,8 @@ function OnlineLobby({ initialCode, onStart }: { initialCode: string; onStart: (
           <li>连接方式是浏览器之间的 WebRTC 直连（“打洞”）。公共的 MQTT / Nostr 服务器只在开局时帮双方交换一下地址，并且用联机码加密，棋步数据不经过服务器。</li>
           <li>家里宽带、同一个 Wi-Fi 下基本都能连上；如果一方是手机流量或公司/校园网，偶尔会打洞失败，可以换个网络或开热点再试。</li>
           <li>中途刷新或短暂断网不要紧，重新连上后棋局会自动同步。</li>
-          <li>悔棋、和棋、再来一局都需要对方同意；再来一局时双方交换红黑。</li>
+          <li>可以下中国象棋或国际象棋，由建房的一方选择，加入的一方自动跟随。</li>
+          <li>悔棋、和棋、再来一局都需要对方同意；再来一局时双方交换先后手。</li>
         </ul>
       </section>
     </div>
@@ -215,9 +260,28 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
   const toastId = useRef(0);
 
   const myColor = colorOf(game, isHost);
-  const state = useMemo(() => replay(game), [game]);
-  const position = state.position;
-  const myTurn = position.turn === myColor;
+  const variant = variantOf(game);
+  const COLOR_NAME = COLOR_NAMES[variant];
+  const view = useMemo(() => {
+    if (variantOf(game) === 'chess') {
+      const { chess, history } = replayChess(game.moves);
+      const last = history[history.length - 1];
+      return {
+        kind: 'chess' as const,
+        turn: fromChessColor(chess.turn()),
+        givesCheck: chess.inCheck(),
+        fen: chess.fen(),
+        chessLast: last ? { from: last.from, to: last.to } : null,
+        checkSquare: checkedKingSquare(chess),
+      };
+    }
+    const state = replay(game);
+    return { kind: 'xiangqi' as const, turn: state.position.turn, givesCheck: state.givesCheck, state };
+  }, [game]);
+  const xq = view.kind === 'xiangqi' ? view.state : null;
+  const position = xq?.position ?? null;
+  const myTurn = view.turn === myColor;
+  const disc = (color: Color) => (variant === 'chess' ? `chess-disc ${toChessColor(color)}` : `turn-disc ${color}`);
 
   const showToast = useCallback((text: string) => {
     toastId.current += 1;
@@ -257,12 +321,7 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
       const wasPlaying = !mine.result;
       setGame(merged);
       setSelected(null);
-      if (merged.moves.length > mine.moves.length && merged.round === mine.round) {
-        const after = replay(merged);
-        const before = replay({ startFen: merged.startFen, moves: merged.moves.slice(0, -1) });
-        const target = after.lastMove?.to ?? -1;
-        cue(after.givesCheck ? 'check' : before.position.board[target] ? 'capture' : 'move');
-      }
+      if (merged.moves.length > mine.moves.length && merged.round === mine.round) cue(lastMoveCue(merged));
       if (merged.result && wasPlaying) cue('win');
       return true;
     },
@@ -299,7 +358,7 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
           markSynced();
           if (!changed) return;
           if (message.cause === 'undo') showToast('对方同意悔棋');
-          if (message.cause === 'rematch') showToast(`新的一局开始，你执${COLOR_NAME[colorOf(message.game, isHost)]}`);
+          if (message.cause === 'rematch') showToast(`新的一局开始，你执${COLOR_NAMES[variantOf(message.game)][colorOf(message.game, isHost)]}`);
           if (message.cause === 'resign') showToast('对方认输了');
           if (message.cause === 'draw') showToast('双方同意和棋');
           return;
@@ -367,14 +426,14 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
   const canPlay = connected && synced && !game.result;
 
   const legalTargets = useMemo(() => {
-    if (selected === null || !canPlay || !myTurn) return [];
+    if (selected === null || !canPlay || !myTurn || !position) return [];
     return generateLegalMoves(position)
       .filter((move) => move.from === selected)
       .map((move) => move.to);
   }, [canPlay, myTurn, position, selected]);
 
   const onPoint = (square: number) => {
-    if (!canPlay || !myTurn) return;
+    if (!canPlay || !myTurn || !position) return;
     const piece = position.board[square];
     if (piece && piece.color === myColor) {
       setSelected(square === selected ? null : square);
@@ -392,6 +451,33 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
     cue(result.givesCheck ? 'check' : result.captured ? 'capture' : 'move');
     if (result.game.result) cue('win');
   };
+
+  const onChessMove = (from: string, to: string, promotion?: PromotionPiece): boolean => {
+    if (!canPlay || !myTurn) return false;
+    const result = playUci(gameRef.current, `${from}${to}${promotion ?? ''}`);
+    if (!result.ok) return false;
+    setGame(result.game);
+    linkRef.current?.send({ t: 'state', game: result.game, cause: 'move' });
+    cue(result.givesCheck ? 'check' : result.captured ? 'capture' : 'move');
+    if (result.game.result) cue('win');
+    return true;
+  };
+
+  // 国际象棋联机对局结束后存进国际象棋棋谱，方便复盘
+  useEffect(() => {
+    if (variant !== 'chess' || !game.result || game.moves.length === 0) return;
+    const now = new Date().toISOString();
+    saveChessRecord({
+      id: `online-${session.code}-${game.round}`,
+      mode: 'online',
+      playerColor: toChessColor(myColor),
+      moves: game.moves,
+      san: game.notations,
+      result: { winner: game.result.winner ? toChessColor(game.result.winner) : null, reason: game.result.reason as never },
+      startedAt: now,
+      endedAt: now,
+    });
+  }, [game, myColor, session.code, variant]);
 
   const ask = (kind: AskKind) => {
     if (!connected) return;
@@ -420,7 +506,7 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
     setGame(next);
     setSelected(null);
     link?.send({ t: 'state', game: next, cause: request.kind === 'undo' ? 'undo' : request.kind === 'draw' ? 'draw' : 'rematch' });
-    if (request.kind === 'rematch') showToast(`新的一局开始，你执${COLOR_NAME[colorOf(next, isHost)]}`);
+    if (request.kind === 'rematch') showToast(`新的一局开始，你执${COLOR_NAMES[variantOf(next)][colorOf(next, isHost)]}`);
   };
 
   const resign = () => {
@@ -443,16 +529,22 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
 
   const turnText = (() => {
     if (!synced) return '等待房主同步棋局…';
-    if (game.result) return resultText(game.result, myColor);
+    if (game.result) return resultText(game.result, myColor, variant);
     if (!connected) return everConnected ? '等待对方回来' : '等待对方加入';
-    return myTurn ? (state.givesCheck ? '被将军了！轮到你走' : '轮到你走') : '等待对方走棋…';
+    return myTurn ? (view.givesCheck ? '被将军了！轮到你走' : '轮到你走') : '等待对方走棋…';
   })();
 
   const checkedSquare =
-    state.givesCheck ? position.board.findIndex((piece) => piece?.type === 'K' && piece.color === position.turn) : null;
+    xq && xq.givesCheck ? xq.position.board.findIndex((piece) => piece?.type === 'K' && piece.color === xq.position.turn) : null;
 
   return (
-    <div className="page online-room" data-testid="online-room" data-role={session.role} data-color={myColor}>
+    <div
+      className="page online-room"
+      data-testid="online-room"
+      data-role={session.role}
+      data-color={myColor}
+      data-variant={variant}
+    >
       <div className="online-topbar">
         <button
           type="button"
@@ -504,25 +596,41 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
       <div className="online-layout">
         <section className="online-board">
           <div className={`online-seat is-top ${opposite(myColor)}`}>
-            <span className={`turn-disc ${opposite(myColor)}`} />
+            <span className={disc(opposite(myColor))} />
             对手 · {COLOR_NAME[opposite(myColor)]}
             {connected ? '' : '（未连接）'}
           </div>
-          <div className="board-frame">
-            <Board
-              position={position}
-              orientation={myColor}
-              selected={selected}
-              legalTargets={legalTargets}
-              lastMove={state.lastMove}
-              checkedSquare={checkedSquare !== null && checkedSquare >= 0 ? checkedSquare : null}
-              checkmate={game.result?.reason === 'checkmate'}
-              interactive={canPlay && myTurn}
-              onPoint={onPoint}
+          {!synced ? (
+            <div className="online-placeholder">正在从房主那里同步棋局…</div>
+          ) : view.kind === 'chess' ? (
+            <ChessBoardView
+              id={`online-${session.code}`}
+              fen={view.fen}
+              orientation={toChessColor(myColor)}
+              movable={canPlay && myTurn ? toChessColor(myColor) : null}
+              onMove={onChessMove}
+              lastMove={view.chessLast}
+              checkSquare={view.checkSquare}
             />
-          </div>
+          ) : (
+            position && xq && (
+              <div className="board-frame">
+                <Board
+                  position={position}
+                  orientation={myColor}
+                  selected={selected}
+                  legalTargets={legalTargets}
+                  lastMove={xq.lastMove}
+                  checkedSquare={checkedSquare !== null && checkedSquare >= 0 ? checkedSquare : null}
+                  checkmate={game.result?.reason === 'checkmate'}
+                  interactive={canPlay && myTurn}
+                  onPoint={onPoint}
+                />
+              </div>
+            )
+          )}
           <div className={`online-seat is-bottom ${myColor}`}>
-            <span className={`turn-disc ${myColor}`} />我 · {COLOR_NAME[myColor]}
+            <span className={disc(myColor)} />我 · {COLOR_NAME[myColor]}
           </div>
           {toast && (
             <div className="online-toast" key={toast.id} role="status">
@@ -537,11 +645,11 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
             data-testid="online-turn"
             aria-live="polite"
           >
-            <span className={`turn-disc ${position.turn}`} />
+            <span className={disc(view.turn)} />
             {turnText}
           </div>
           <p className="muted small">
-            第 {game.round} 局 · 已走 {game.moves.length} 步 · 你执{COLOR_NAME[myColor]}
+            {VARIANT_NAME[variant]} · 第 {game.round} 局 · 已走 {game.moves.length} 步 · 你执{COLOR_NAME[myColor]}
           </p>
 
           <div className="online-actions">
@@ -554,7 +662,7 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
                 data-testid="online-rematch"
               >
                 <RotateCcw size={16} aria-hidden="true" />
-                再来一局（交换红黑）
+                再来一局（交换先后手）
               </button>
             ) : (
               <>
@@ -612,13 +720,13 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
 
           <div className="online-moves" data-testid="online-moves">
             {game.notations.length === 0 ? (
-              <p className="muted small">还没有落子，红方先走</p>
+              <p className="muted small">还没有落子，{COLOR_NAME.r}先走</p>
             ) : (
               <ol>
                 {Array.from({ length: Math.ceil(game.notations.length / 2) }, (_, row) => (
                   <li key={row}>
                     <span className="online-move-no">{row + 1}.</span>
-                    <span className="r">{game.notations[row * 2]}</span>
+                    <span className={variant === 'xiangqi' ? 'r' : ''}>{game.notations[row * 2]}</span>
                     <span className="b">{game.notations[row * 2 + 1] ?? ''}</span>
                   </li>
                 ))}

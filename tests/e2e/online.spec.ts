@@ -124,3 +124,36 @@ for (const via of ['mqtt', 'nostr'] as const) {
     await guestContext.close();
   });
 }
+
+test('online chess with a room code', async ({ browser }) => {
+  const hostContext = await browser.newContext();
+  const guestContext = await browser.newContext();
+  const host = await hostContext.newPage();
+  const guest = await guestContext.newPage();
+  await host.goto('/online?game=chess');
+  await host.getByRole('button', { name: /白方/ }).click();
+  await host.getByTestId('online-create').click();
+  const code = (await host.getByTestId('online-code').textContent())?.trim() ?? '';
+  await guest.goto(`/online?code=${code}`);
+  await waitConnected(host);
+  await waitConnected(guest);
+  await expect(guest.getByTestId('online-room')).toHaveAttribute('data-variant', 'chess');
+  const chessMove = async (page: Page, from: string, to: string) => {
+    await page.locator(`[data-testid="chess-board"] [data-square="${from}"]`).click();
+    await page.locator(`[data-testid="chess-board"] [data-square="${to}"]`).click();
+  };
+  await chessMove(host, 'f2', 'f3');
+  await expect(guest.getByTestId('online-moves')).toContainText('f3');
+  await chessMove(guest, 'e7', 'e5');
+  await expect(host.getByTestId('online-moves')).toContainText('e5');
+  await chessMove(host, 'g2', 'g4');
+  await chessMove(guest, 'd8', 'h4');
+  await expect(host.getByTestId('online-turn')).toContainText('你输了 · 将死');
+  await expect(guest.getByTestId('online-turn')).toContainText('你赢了 · 将死');
+  await guest.screenshot({ path: 'test-results/online-chess-mate.png' });
+  // 联机国际象棋结束后存进棋谱
+  await guest.goto('/chess/history');
+  await expect(guest.getByTestId('chess-records')).toContainText('你赢了');
+  await hostContext.close();
+  await guestContext.close();
+});

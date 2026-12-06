@@ -158,3 +158,14 @@ cd android
 - 局限：没有中转服务器（TURN），双方都在严格 NAT（部分手机流量、公司/校园网）下时可能打洞失败，页面会提示换网络或开热点。
 - 每次推送 `web-online` 分支，Actions 会用两个真实浏览器联机对下几步做测试，并发布到 GitHub Pages：
   <https://wxz52155.github.io/xiangqi/online>（需在仓库 Settings → Pages 把 Source 设为 **GitHub Actions**）。
+
+## 国际象棋（`web-online` 分支网页版）
+
+网页版新增 **国际象棋**（`/chess`）：
+
+- 人机对战：开源引擎 [Stockfish 19](https://github.com/nmrugg/stockfish.js)（lite 单线程 WASM，约 1.8 MB，GPL-3.0），在浏览器本地运行，四档难度（入门 / 业余 / 进阶 / 大师）。
+- 双人同屏、平板面对面（黑方棋子和操作区朝向对面）。
+- 联机对战：联机页创建房间时可选「国际象棋」，复用联机码直连。
+- 棋谱：对局结束自动保存在本机，`/chess/history` 查看，逐步复盘、复制 PGN。
+- 规则由 [chess.js](https://github.com/jhlywa/chess.js)（BSD-2-Clause）处理：王车易位、吃过路兵、升变、将死/逼和/三次重复/五十回合/子力不足；
+  棋盘组件 [react-chessboard](https://github.com/Clariity/react-chessboard)（MIT），支持点击和拖拽走子。

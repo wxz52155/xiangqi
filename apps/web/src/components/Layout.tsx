@@ -1,11 +1,12 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { BookOpen, GraduationCap, History, Home, Settings, Swords, Users, Wifi } from 'lucide-react';
+import { BookOpen, Crown, GraduationCap, History, Home, Settings, Swords, Users, Wifi } from 'lucide-react';
 import { EngineBadge } from './EngineBadge';
 import { usePageSeo } from '../lib/seo';
 
 const desktopNav = [
   { to: '/', label: '练习', icon: Home, end: true },
   { to: '/play', label: '象棋', icon: Swords },
+  { to: '/chess', label: '国际象棋', icon: Crown },
   { to: '/online', label: '联机', icon: Wifi },
   { to: '/train', label: '训练', icon: GraduationCap },
   { to: '/history', label: '棋谱', icon: History },
@@ -16,10 +17,10 @@ const desktopNav = [
 const mobileNav = [
   { to: '/', label: '首页', icon: Home, end: true },
   { to: '/play', label: '象棋', icon: Swords },
+  { to: '/chess', label: '国象', icon: Crown },
   { to: '/online', label: '联机', icon: Wifi },
   { to: '/train', label: '训练', icon: GraduationCap },
   { to: '/history', label: '棋谱', icon: History },
-  { to: '/local', label: '其它棋', icon: Users },
   { to: '/settings', label: '设置', icon: Settings },
 ];
 
@@ -42,7 +43,8 @@ export function Layout() {
     location.pathname.startsWith('/train/endgame/') ||
     location.pathname.startsWith('/train/opening/') ||
     location.pathname.startsWith('/review/');
-  const hideGlobalEngineStatus = isGameRoute || location.pathname === '/online';
+  const hideGlobalEngineStatus =
+    isGameRoute || location.pathname === '/online' || location.pathname.startsWith('/chess');
 
   return (
     <div className={`app-shell${isGameRoute ? ' is-game-route' : ''}${isTrainingPlay ? ' is-training-play' : ''}${isEndgameEditor ? ' is-endgame-editor' : ''}${isHome ? ' is-home' : ''}`}>
@@ -84,9 +86,9 @@ export function Layout() {
 
       <main
         id="main-content"
-        className={`main-content${!isGameRoute && !isHome ? ' has-content-engine-status' : ''}`}
+        className={`main-content${!hideGlobalEngineStatus && !isHome ? ' has-content-engine-status' : ''}`}
       >
-        {!isGameRoute && !isHome && (
+        {!hideGlobalEngineStatus && !isHome && (
           <div className="content-engine-status">
             <EngineBadge />
           </div>
