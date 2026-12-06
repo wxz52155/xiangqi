@@ -144,3 +144,17 @@ cd android
 - 代码以 [GPL-3.0](LICENSE) 发布，第三方声明见 [SOURCE-OFFER.md](SOURCE-OFFER.md) 与 [licenses/](licenses/)
 - Pikafish 代码 GPL-3.0，NNUE 权重遵循 Pikafish NNUE-License（免费、非商业）
 - 本应用免费、非商业，不含广告、付费或赞助
+
+## 网页版联机对战（`web-online` 分支）
+
+网页版新增 **联机** 页面（`/online`），两个人各用一台设备就能对弈：
+
+1. 一方点「创建房间」，拿到 6 位联机码（也可以复制邀请链接直接发给对方）。
+2. 另一方输入联机码（或打开邀请链接）加入，连上后即可开始下棋。
+
+- 不需要自建服务器：公共 MQTT（EMQX / HiveMQ / Mosquitto）只在开局时帮双方交换连接信息，并用联机码加密；
+  连上之后棋步通过 WebRTC 点对点直传。
+- 支持悔棋 / 求和 / 再来一局（需对方同意，再来一局交换红黑）、认输、快捷表情；刷新或短暂断网后会自动重连并同步棋局。
+- 局限：没有中转服务器（TURN），双方都在严格 NAT（部分手机流量、公司/校园网）下时可能打洞失败，页面会提示换网络或开热点。
+- 每次推送 `web-online` 分支，Actions 会用两个真实浏览器联机对下几步做测试，并发布到 GitHub Pages：
+  <https://wxz52155.github.io/xiangqi/online>（需在仓库 Settings → Pages 把 Source 设为 **GitHub Actions**）。
