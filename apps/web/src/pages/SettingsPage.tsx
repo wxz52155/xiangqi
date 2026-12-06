@@ -14,6 +14,7 @@ import {
   Volume2,
   Vibrate,
   Wifi,
+  MessageCircle,
 } from 'lucide-react';
 import { useEngineStore } from '../stores/engine';
 import { useSettingsStore } from '../stores/settings';
@@ -119,7 +120,7 @@ export function SettingsPage() {
             <div className="settings-row">
               <div>
                 <strong>落子反馈</strong>
-                <p>轻量音效与触感，移动端会跟随系统设置。</p>
+                <p>木质落子声、语音播报（将军、吃车、王车易位……）与触感。</p>
               </div>
               <div className="toggle-group">
                 <button
@@ -130,6 +131,16 @@ export function SettingsPage() {
                 >
                   <Volume2 size={16} aria-hidden="true" />
                   音效 {settings.sound ? '开' : '关'}
+                </button>
+                <button
+                  type="button"
+                  className={`toggle${settings.voice ? ' is-on' : ''}`}
+                  onClick={() => settings.setVoice(!settings.voice)}
+                  aria-pressed={settings.voice}
+                  disabled={!settings.sound}
+                >
+                  <MessageCircle size={16} aria-hidden="true" />
+                  语音 {settings.voice ? '开' : '关'}
                 </button>
                 <button
                   type="button"

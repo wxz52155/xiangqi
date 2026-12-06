@@ -169,3 +169,11 @@ cd android
 - 棋谱：对局结束自动保存在本机，`/chess/history` 查看，逐步复盘、复制 PGN。
 - 规则由 [chess.js](https://github.com/jhlywa/chess.js)（BSD-2-Clause）处理：王车易位、吃过路兵、升变、将死/逼和/三次重复/五十回合/子力不足；
   棋盘组件 [react-chessboard](https://github.com/Clariity/react-chessboard)（MIT），支持点击和拖拽走子。
+
+## 网页版音效与语音
+
+和电视版共用同一套声音（`apps/web/public/sounds/`）：木质落子、吃子、将军、终局音，加语音播报（先手方男声、后手方女声）。
+
+- 中国象棋：将军 / 连将、绝杀、困毙、吃车马炮象士兵、出车、跳马、当头炮、过河、老将出马、开局、悔棋、认输、胜负。
+- 国际象棋：将军、将死、逼和、王车易位、兵升变、吃过路兵、吃掉皇后/车/马/象/兵、皇后出动、白方胜/黑方胜。
+- 设置页可分别开关「音效」和「语音」。语音用 `tools/tv-voices/generate.py`（Kokoro，Apache-2.0）生成，`VOICE_SET=chess` 只生成国际象棋语句。

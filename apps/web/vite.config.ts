@@ -33,7 +33,7 @@ export default defineConfig({
         ],
       },
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,wasm,webmanifest,woff2,txt,md}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,wasm,webmanifest,woff2,txt,md,mp3}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       },
       devOptions: {

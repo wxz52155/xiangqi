@@ -8,7 +8,7 @@ import { checkedKingSquare, replayChess, type PromotionPiece } from '../lib/ches
 import { saveChessRecord } from '../lib/chess/history';
 import { Dialog } from '../components/Dialog';
 import { copyText } from '../lib/clipboard';
-import { playCue, vibrate } from '../lib/feedback';
+import { announceChessEnd, announceChessMove, announceXiangqiEnd, announceXiangqiMove, CHESS_VOICES, preloadSounds, say, sfx, XIANGQI_VOICES } from '../lib/sounds';
 import { useSettingsStore } from '../stores/settings';
 import {
   colorOf,
@@ -18,7 +18,7 @@ import {
   mergeGames,
   newOnlineGame,
   fromChessColor,
-  lastMoveCue,
+  xiangqiMoveInfos,
   playUci,
   toChessColor,
   variantOf,
@@ -240,7 +240,6 @@ type Incoming = { kind: AskKind } | null;
 function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () => void }) {
   const isHost = session.role === 'host';
   const sound = useSettingsStore((state) => state.sound);
-  const haptics = useSettingsStore((state) => state.haptics);
 
   const [game, setGameState] = useState<OnlineGame>(() => session.game ?? newOnlineGame('r'));
   const [synced, setSynced] = useState(isHost || session.game !== null);
@@ -290,21 +289,61 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
     window.setTimeout(() => setToast((current) => (current?.id === id ? null : current)), 2600);
   }, []);
 
-  const cue = useCallback(
-    (kind: Parameters<typeof playCue>[0]) => {
-      if (sound) playCue(kind);
-      if (haptics) vibrate(kind === 'check' ? [20, 40, 20] : 12);
+  useEffect(() => {
+    preloadSounds([...XIANGQI_VOICES, ...CHESS_VOICES]);
+  }, []);
+
+  /** 棋局快照变化时的声音：落子播报、悔棋、终局、新一局 */
+  const announceChange = useCallback(
+    (prev: OnlineGame, next: OnlineGame) => {
+      const chess = variantOf(next) === 'chess';
+      const me = colorOf(next, isHost);
+      if (next.round !== prev.round) {
+        say('start', true, 300);
+        return;
+      }
+      if (next.moves.length > prev.moves.length) {
+        const end = next.result;
+        if (chess) {
+          const { history } = replayChess(next.moves);
+          const last = history[history.length - 1];
+          if (last) {
+            const ended = end?.reason === 'checkmate' ? 'mate' : end?.reason === 'stalemate' ? 'stalemate' : null;
+            announceChessMove(last, history.slice(0, -1), ended);
+          }
+        } else {
+          const infos = xiangqiMoveInfos(next);
+          const last = infos[infos.length - 1];
+          if (last) announceXiangqiMove(last, infos.slice(0, -1), end ? { winner: end.winner, reason: end.reason } : null);
+        }
+      } else if (next.moves.length < prev.moves.length) {
+        say('undo', me === 'r', 0);
+      }
+      if (next.result && !prev.result) {
+        if (next.result.reason === 'resign') say('resign', next.result.winner !== 'r', 0);
+        const delayMs = next.moves.length > prev.moves.length ? 1100 : 900;
+        if (chess) {
+          announceChessEnd(
+            { winner: next.result.winner ? toChessColor(next.result.winner) : null, reason: next.result.reason },
+            { me: toChessColor(me), delayMs },
+          );
+        } else {
+          announceXiangqiEnd({ winner: next.result.winner, reason: next.result.reason }, { me, delayMs });
+        }
+      }
     },
-    [haptics, sound],
+    [isHost],
   );
 
   const setGame = useCallback(
     (next: OnlineGame) => {
+      const prev = gameRef.current;
+      if (syncedRef.current && prev !== next) announceChange(prev, next);
       gameRef.current = next;
       setGameState(next);
       saveSession({ code: session.code, role: session.role, game: next });
     },
-    [session.code, session.role],
+    [announceChange, session.code, session.role],
   );
 
   const markSynced = useCallback(() => {
@@ -318,14 +357,11 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
       const mine = gameRef.current;
       const merged = syncedRef.current ? mergeGames(mine, theirs, isHost) : theirs;
       if (merged === mine) return false;
-      const wasPlaying = !mine.result;
       setGame(merged);
       setSelected(null);
-      if (merged.moves.length > mine.moves.length && merged.round === mine.round) cue(lastMoveCue(merged));
-      if (merged.result && wasPlaying) cue('win');
       return true;
     },
-    [cue, isHost, setGame],
+    [isHost, setGame],
   );
 
   const handleMessage = useCallback(
@@ -365,7 +401,7 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
         }
         case 'ask':
           setIncoming({ kind: message.kind });
-          if (sound) playCue('check');
+          sfx('check', 0.6);
           return;
         case 'answer':
           setOutgoing(null);
@@ -448,8 +484,6 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
     setSelected(null);
     setGame(result.game);
     linkRef.current?.send({ t: 'state', game: result.game, cause: 'move' });
-    cue(result.givesCheck ? 'check' : result.captured ? 'capture' : 'move');
-    if (result.game.result) cue('win');
   };
 
   const onChessMove = (from: string, to: string, promotion?: PromotionPiece): boolean => {
@@ -458,8 +492,6 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
     if (!result.ok) return false;
     setGame(result.game);
     linkRef.current?.send({ t: 'state', game: result.game, cause: 'move' });
-    cue(result.givesCheck ? 'check' : result.captured ? 'capture' : 'move');
-    if (result.game.result) cue('win');
     return true;
   };
 

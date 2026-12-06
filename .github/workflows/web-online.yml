@@ -33,7 +33,7 @@ jobs:
       - name: Build
         run: pnpm build
       - name: Online (two browsers) + chess e2e
-        run: npx playwright test tests/e2e/online.spec.ts tests/e2e/chess.spec.ts --reporter=line
+        run: npx playwright test tests/e2e/online.spec.ts tests/e2e/chess.spec.ts tests/e2e/xiangqi-sound.spec.ts --reporter=line
         env:
           ONLINE_E2E: '1'
       - name: Publish screenshots to online-preview prerelease

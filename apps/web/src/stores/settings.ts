@@ -10,6 +10,8 @@ interface SettingsState {
   preferredLevel: Level;
   boardOrientation: BoardOrientation;
   sound: boolean;
+  /** 语音播报（将军、吃车、王车易位……） */
+  voice: boolean;
   haptics: boolean;
   allowUndo: boolean;
   allowUndoWhenChecked: boolean;
@@ -18,6 +20,7 @@ interface SettingsState {
   setPreferredLevel: (level: Level) => void;
   setBoardOrientation: (orientation: BoardOrientation) => void;
   setSound: (sound: boolean) => void;
+  setVoice: (voice: boolean) => void;
   setHaptics: (haptics: boolean) => void;
   setAllowUndo: (allowUndo: boolean) => void;
   setAllowUndoWhenChecked: (allowUndoWhenChecked: boolean) => void;
@@ -32,6 +35,7 @@ export const useSettingsStore = create<SettingsState>()(
       preferredLevel: 2,
       boardOrientation: 'auto',
       sound: true,
+      voice: true,
       haptics: true,
       allowUndo: true,
       allowUndoWhenChecked: true,
@@ -40,6 +44,7 @@ export const useSettingsStore = create<SettingsState>()(
       setPreferredLevel: (preferredLevel) => set({ preferredLevel }),
       setBoardOrientation: (boardOrientation) => set({ boardOrientation }),
       setSound: (sound) => set({ sound }),
+      setVoice: (voice) => set({ voice }),
       setHaptics: (haptics) => set({ haptics }),
       setAllowUndo: (allowUndo) => set({ allowUndo }),
       setAllowUndoWhenChecked: (allowUndoWhenChecked) => set({ allowUndoWhenChecked }),
@@ -50,6 +55,7 @@ export const useSettingsStore = create<SettingsState>()(
           preferredLevel: 2,
           boardOrientation: 'auto',
           sound: true,
+          voice: true,
           haptics: true,
           allowUndo: true,
           allowUndoWhenChecked: true,

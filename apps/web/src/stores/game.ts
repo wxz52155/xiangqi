@@ -27,6 +27,7 @@ import {
 } from '../lib/storage';
 import { normalizePosition } from '../lib/customEndgame';
 import { playCue, vibrate } from '../lib/feedback';
+import { announceXiangqiEnd, announceXiangqiMove, preloadSounds, say, sfx, XIANGQI_VOICES } from '../lib/sounds';
 import type {
   FinishedGame,
   GameMode,
@@ -125,8 +126,16 @@ function persist(game: GameSnapshot): void {
 
 function feedback(kind: 'move' | 'capture' | 'check' | 'win' | 'error'): void {
   const settings = useSettingsStore.getState();
-  if (settings.sound) playCue(kind);
+  if (settings.sound) {
+    if (kind === 'error') sfx('error', 0.5);
+    else playCue(kind);
+  }
   if (settings.haptics) vibrate(kind === 'error' ? [20, 30, 20] : 10);
+}
+
+function endInfo(end: BoardEnd): { winner: Color | null; reason: string } | null {
+  if (end.status === 'playing') return null;
+  return { winner: end.status === 'win' ? end.winner : null, reason: end.reason };
 }
 
 function matchesBan(ucci: string, ban: ApiForbiddenMove): boolean {
@@ -320,6 +329,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       hintToken: get().hintToken + 1,
     });
     persist(game);
+    preloadSounds(XIANGQI_VOICES);
+    say('start', true, 200);
     return true;
   },
 
@@ -484,12 +495,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       hintToken: get().hintToken + 1,
     });
     persist(next);
-    if (result.givesCheck) feedback('check');
-    else if (record.capturedType) feedback('capture');
-    else feedback('move');
+    announceXiangqiMove(record, game.moves, endInfo(end));
     if (finished) {
       void enqueueFinished(next);
-      feedback(end.status === 'win' && end.winner === game.playerColor ? 'win' : 'move');
+      announceXiangqiEnd(endInfo(end)!, { me: game.mode === 'ai' ? game.playerColor : undefined });
     }
   },
 
@@ -584,12 +593,10 @@ export const useGameStore = create<GameState>((set, get) => ({
         aiProgress: null,
       });
       persist(next);
-      if (result.givesCheck) feedback('check');
-      else if (record.capturedType) feedback('capture');
-      else feedback('move');
+      announceXiangqiMove(record, latest.current.moves, endInfo(end));
       if (finished) {
         void enqueueFinished(next);
-        if (end.status === 'win' && end.winner === game.playerColor) feedback('win');
+        announceXiangqiEnd(endInfo(end)!, { me: game.mode === 'ai' ? game.playerColor : undefined });
       }
     } catch (error) {
       const latest = get();
@@ -713,6 +720,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       hintToken: get().hintToken + 1,
     });
     persist(next);
+    say('undo', game.mode === 'human' ? last.color === 'r' : game.playerColor === 'r', 0);
     if (aiTurn) void get().requestAi();
   },
 
@@ -728,6 +736,11 @@ export const useGameStore = create<GameState>((set, get) => ({
     });
     set({ current: next, selected: null, legalTargets: [], hint: null, aiInFlight: false });
     persist(next);
+    say('resign', resigner === 'r', 0);
+    announceXiangqiEnd({ winner: opposite(resigner), reason: 'resign' }, {
+      me: game.mode === 'ai' ? game.playerColor : undefined,
+      delayMs: 1200,
+    });
     await enqueueFinished(next);
   },
 

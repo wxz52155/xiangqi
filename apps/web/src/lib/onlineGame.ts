@@ -10,6 +10,7 @@ import {
   type Position,
 } from '@qilian/xiangqi';
 import { boardEnd, replayChess, tryMove, uciOf, type PromotionPiece } from './chess/rules';
+import type { XiangqiMoveInfo } from './sounds';
 
 /** 联机棋种。颜色统一用 r/b 表示“先走的一方/后走的一方”，国际象棋里 r 就是白方 */
 export type OnlineVariant = 'xiangqi' | 'chess';
@@ -152,6 +153,30 @@ export function playUci(game: OnlineGame, uci: string): MoveOutcome {
       result: end ? { winner: end.winner ? fromChessColor(end.winner) : null, reason: end.reason } : null,
     },
   };
+}
+
+/** 中国象棋快照里每一步的信息（播报“吃车”“当头炮”等用） */
+export function xiangqiMoveInfos(game: Pick<OnlineGame, 'startFen' | 'moves'>): XiangqiMoveInfo[] {
+  let position = parseFen(game.startFen);
+  const infos: XiangqiMoveInfo[] = [];
+  for (const ucci of game.moves) {
+    const parsed = parseUcci(ucci);
+    if (!parsed) break;
+    const piece = position.board[parsed.from];
+    const captured = position.board[parsed.to];
+    const result = applyMove(position, parsed.from, parsed.to);
+    if (!piece || !result.ok) break;
+    infos.push({
+      color: piece.color,
+      pieceType: piece.type,
+      from: parsed.from,
+      to: parsed.to,
+      capturedType: captured?.type ?? null,
+      givesCheck: result.givesCheck,
+    });
+    position = result.position;
+  }
+  return infos;
 }
 
 /** 最后一步的提示音类型 */
