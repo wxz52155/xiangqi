@@ -1,0 +1,28 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npx -y pnpm@11.25.0 install --frozen-lockfile",
+  "buildCommand": "VITE_SITE_URL=https://nanpo-xiangqi.vercel.app/ npx -y pnpm@11.25.0 build",
+  "outputDirectory": "apps/web/dist",
+  "framework": null,
+  "ignoreCommand": "if [ \"$VERCEL_GIT_COMMIT_REF\" = \"web-online\" ]; then exit 1; else exit 0; fi",
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
+  ]
+}
