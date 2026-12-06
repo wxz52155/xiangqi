@@ -103,3 +103,24 @@ test('two browsers play an online game with a room code', async ({ browser }) =>
   await hostContext.close();
   await guestContext.close();
 });
+
+for (const via of ['mqtt', 'nostr'] as const) {
+  test(`connects through ${via} signaling alone`, async ({ browser }) => {
+    const hostContext = await browser.newContext();
+    const guestContext = await browser.newContext();
+    const host = await hostContext.newPage();
+    const guest = await guestContext.newPage();
+    await host.goto(`/online?via=${via}`);
+    await host.getByTestId('online-create').click();
+    const code = (await host.getByTestId('online-code').textContent())?.trim() ?? '';
+    await guest.goto(`/online?code=${code}&via=${via}`);
+    await waitConnected(host);
+    await waitConnected(guest);
+    const red = (await host.getByTestId('online-room').getAttribute('data-color')) === 'r' ? host : guest;
+    const black = red === host ? guest : host;
+    await move(red, 'h2e2');
+    await expect(black.getByTestId('online-moves')).toContainText('炮二平五');
+    await hostContext.close();
+    await guestContext.close();
+  });
+}

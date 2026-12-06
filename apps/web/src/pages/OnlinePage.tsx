@@ -180,7 +180,7 @@ function OnlineLobby({ initialCode, onStart }: { initialCode: string; onStart: (
       <section className="panel online-notes">
         <h2>说明</h2>
         <ul className="plain-list">
-          <li>连接方式是浏览器之间的 WebRTC 直连（“打洞”）。公共 MQTT 服务器只在开局时帮双方交换一下地址，并且用联机码加密，棋步数据不经过服务器。</li>
+          <li>连接方式是浏览器之间的 WebRTC 直连（“打洞”）。公共的 MQTT / Nostr 服务器只在开局时帮双方交换一下地址，并且用联机码加密，棋步数据不经过服务器。</li>
           <li>家里宽带、同一个 Wi-Fi 下基本都能连上；如果一方是手机流量或公司/校园网，偶尔会打洞失败，可以换个网络或开热点再试。</li>
           <li>中途刷新或短暂断网不要紧，重新连上后棋局会自动同步。</li>
           <li>悔棋、和棋、再来一局都需要对方同意；再来一局时双方交换红黑。</li>
@@ -491,7 +491,7 @@ function OnlineRoom({ session, onLeave }: { session: SavedSession; onLeave: () =
         <span className={`online-status is-${statusInfo.tone}`} data-testid="online-status" data-status={status}>
           {connected ? <Wifi size={15} aria-hidden="true" /> : <WifiOff size={15} aria-hidden="true" />}
           {statusInfo.text}
-          {!connected && <span className="online-relays">配对通道 {relays}/3</span>}
+          {!connected && <span className="online-relays">配对通道 {relays}</span>}
         </span>
       </div>
 

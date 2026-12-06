@@ -32,6 +32,9 @@ importers:
       '@trystero-p2p/mqtt':
         specifier: 0.27.0
         version: 0.27.0
+      '@trystero-p2p/nostr':
+        specifier: 0.27.0
+        version: 0.27.0
       idb:
         specifier: ^8.0.4
         version: 8.0.4
@@ -779,6 +782,9 @@ packages:
     os: [linux]
     libc: [glibc]
 
+  '@noble/secp256k1@3.2.0':
+    resolution: {integrity: sha512-Z3ZAWOTxJ0EuTuZTi7Y69iK7GgrLHh8sgm45lVDhg/b3Nk1TpAiKhick2KkZisHuupeepSkyIydN/J459SdX1w==}
+
   '@oxc-project/types@0.154.0':
     resolution: {integrity: sha512-KYOUGQFlLWR+s4QMV2Q9ko38TZm7EdO87Qm7rvZLqk/webse/cDjtyxKhg/47l0byCbs/k46LT8qc4PKjAikzA==}
 
@@ -1083,6 +1089,10 @@ packages:
 
   '@trystero-p2p/mqtt@0.27.0':
     resolution: {integrity: sha512-chZq7Ms1vvzPHNYtchQGmrjpY2jU0w/svHY3CRx0ugw1fEimfxR+sHn9uVisAV8IG7RBcoemRG+oYBwpl1xPeQ==}
+    engines: {node: '>=22'}
+
+  '@trystero-p2p/nostr@0.27.0':
+    resolution: {integrity: sha512-ZkuF64wCwtibGVnKzhrJXsq7DbrT/yNbaeUT9/hUcVZ1SiDAbjSQ5KzJh1lNgnUTKvSG00dqO4hNPbf4KuLuAw==}
     engines: {node: '>=22'}
 
   '@types/chai@5.2.3':
@@ -3310,6 +3320,8 @@ snapshots:
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
 
+  '@noble/secp256k1@3.2.0': {}
+
   '@oxc-project/types@0.154.0': {}
 
   '@playwright/test@1.64.1':
@@ -3498,6 +3510,11 @@ snapshots:
       - bufferutil
       - supports-color
       - utf-8-validate
+
+  '@trystero-p2p/nostr@0.27.0':
+    dependencies:
+      '@noble/secp256k1': 3.2.0
+      '@trystero-p2p/core': 0.27.0
 
   '@types/chai@5.2.3':
     dependencies:

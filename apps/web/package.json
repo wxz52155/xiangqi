@@ -13,6 +13,7 @@
     "@qilian/content": "workspace:*",
     "@qilian/xiangqi": "workspace:*",
     "@trystero-p2p/mqtt": "0.27.0",
+    "@trystero-p2p/nostr": "0.27.0",
     "idb": "^8.0.4",
     "lucide-react": "^1.59.0",
     "react": "^19.3.1",
